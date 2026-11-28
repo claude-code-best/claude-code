@@ -16,7 +16,9 @@ permissions:
   id-token: write
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # Include the requested version so manual runs for different versions don't
+  # supersede each other; only same-version runs share a group.
+  group: ${{ github.workflow }}-${{ github.event.inputs.version || github.ref }}
   # Never cancel an in-progress publish — a cancelled tag push can leave npm
   # and the GitHub Release in an inconsistent state.
   cancel-in-progress: false
@@ -62,13 +64,18 @@ jobs:
         run: |
           VERSION="${{ github.event.inputs.version || github.ref_name }}"
 
-          # Resolve the previous release tag: describe the commit before the
-          # current tag with the closest earlier tag. The old approach
+          # Resolve the previous release tag: the highest npm-style release
+          # tag (vX.Y.Z / X.Y.Z — excluding `rcs-v*` Docker tags) below the
+          # current version. Version-ordered (`sort -V`) so the result does
+          # not depend on tag creation timestamps. The old approach
           # (`git tag | grep -v "^${VERSION#v}$"`) never filtered out the
           # current tag because tag names carry the "v" prefix while
           # "${VERSION#v}" does not — so the changelog range collapsed to
           # "vX..vX" and every release shipped an empty body.
-          PREV_TAG=$(git describe --tags --abbrev=0 "${VERSION}^" 2>/dev/null || true)
+          PREV_TAG=$(git tag \
+            | grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+$' \
+            | sort -V \
+            | awk -v cur="$VERSION" '{if ($0 == cur) {print prev; exit} prev=$0}')
 
           if [ -n "$PREV_TAG" ] && [ "$PREV_TAG" != "$VERSION" ]; then
             COMMITS=$(git log "${PREV_TAG}..${VERSION}" --pretty=format:"- %s (%h)" --no-merges)
