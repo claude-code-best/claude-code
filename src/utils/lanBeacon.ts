@@ -113,20 +113,27 @@ export class LanBeacon extends EventEmitter {
         }
       })
 
-      this.socket.bind(MULTICAST_PORT, () => {
-        // stop() may have run while bind was still in flight; bail out
-        // instead of creating timers that can never be cleared.
-        if (this.stopped || !this.socket) return
+      // Capture the socket identity: the bind callback runs asynchronously,
+      // so a stop(); start() cycle can install a new socket before it fires.
+      // Comparing against the captured reference (instead of just a `stopped`
+      // flag) ensures the stale callback never touches the new cycle's socket
+      // or creates timers this instance would attribute to the new cycle.
+      const boundSocket = this.socket
+      boundSocket.bind(MULTICAST_PORT, () => {
+        // stop() may have run while bind was still in flight, or the socket
+        // may have been replaced by a later start(); bail out instead of
+        // creating timers that can never be cleared.
+        if (this.stopped || this.socket !== boundSocket) return
 
         try {
           // Specify the local LAN interface for multicast membership.
           // Without this, Windows may bind to a WSL/Docker virtual adapter
           // and multicast packets never reach the real LAN.
           const localIp = this.announce.ip
-          this.socket!.addMembership(MULTICAST_GROUP, localIp)
-          this.socket!.setMulticastInterface(localIp)
-          this.socket!.setMulticastTTL(1) // link-local only
-          this.socket!.setBroadcast(true)
+          boundSocket.addMembership(MULTICAST_GROUP, localIp)
+          boundSocket.setMulticastInterface(localIp)
+          boundSocket.setMulticastTTL(1) // link-local only
+          boundSocket.setBroadcast(true)
         } catch (err) {
           logError(err as Error)
         }

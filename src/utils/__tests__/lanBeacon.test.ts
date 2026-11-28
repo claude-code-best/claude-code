@@ -27,6 +27,10 @@ const mockSocket = {
 // process via Bun's last-write-wins module mock cache. Spread real dgram
 // + gate the stub behind useLanBeaconDgramStubs so other tests see real UDP.
 let useLanBeaconDgramStubs = false
+// Tests can swap in a factory to get a fresh socket object per createSocket()
+// call — needed to exercise socket-identity races (stop(); start() while a
+// bind callback is still pending).
+let stubSocketFactory: () => typeof mockSocket = () => mockSocket
 mock.module('dgram', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const real = require('dgram') as Record<string, unknown>
@@ -35,7 +39,7 @@ mock.module('dgram', () => {
     default: real,
     createSocket: ((...args: unknown[]) =>
       useLanBeaconDgramStubs
-        ? mockSocket
+        ? stubSocketFactory()
         : (real.createSocket as (...a: unknown[]) => unknown)(
             ...args,
           )) as typeof real.createSocket,
@@ -147,6 +151,61 @@ describe('LanBeacon', () => {
     beacon.start()
     expect(mockSocket.bind).toHaveBeenCalledTimes(2)
     expect((beacon as unknown as { announceTimer: unknown }).announceTimer).not.toBeNull()
+  })
+
+  test('belated bind callback of a superseded socket cannot pollute the new cycle', () => {
+    // Regression: stop(); start() while the first bind is still pending. The
+    // stale callback must bail out on socket identity — otherwise it would
+    // add membership on the NEW socket before it is bound and create timers
+    // before the new cycle's own bind completes.
+    const createdSockets: Array<Record<string, unknown>> = []
+    const pendingBindCbs: Array<() => void> = []
+    const makeSocket = () => {
+      const s = {
+        on: mock(() => s),
+        bind: mock((_port: number, cb: () => void) => {
+          pendingBindCbs.push(cb)
+        }),
+        addMembership: mock(() => {}),
+        setMulticastInterface: mock(() => {}),
+        setMulticastTTL: mock(() => {}),
+        setBroadcast: mock(() => {}),
+        dropMembership: mock(() => {}),
+        send: mock(() => {}),
+        close: mock(() => {}),
+      }
+      createdSockets.push(s)
+      return s
+    }
+    const originalFactory = stubSocketFactory
+    stubSocketFactory = makeSocket as unknown as typeof stubSocketFactory
+
+    let raceBeacon: InstanceType<typeof LanBeacon> | null = null
+    try {
+      raceBeacon = new LanBeacon(announceData)
+      raceBeacon.start() // socket A, bind deferred
+      raceBeacon.stop() // closes A
+      raceBeacon.start() // socket B, bind deferred
+
+      expect(createdSockets.length).toBe(2)
+
+      // Socket A's belated bind callback fires after B was installed.
+      pendingBindCbs[0]?.()
+      expect(createdSockets[0]!.addMembership).not.toHaveBeenCalled()
+      expect(
+        (raceBeacon as unknown as { announceTimer: unknown }).announceTimer,
+      ).toBeNull()
+
+      // Socket B's own bind callback still completes the new cycle.
+      pendingBindCbs[1]?.()
+      expect(createdSockets[1]!.addMembership).toHaveBeenCalled()
+      expect(
+        (raceBeacon as unknown as { announceTimer: unknown }).announceTimer,
+      ).not.toBeNull()
+    } finally {
+      stubSocketFactory = originalFactory
+      raceBeacon?.stop()
+    }
   })
 
   test('dropMembership passes the same local interface as addMembership', () => {
