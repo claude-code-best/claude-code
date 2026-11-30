@@ -30,13 +30,17 @@
       "@claude-code-best/workflow-engine": [
         "./packages/workflow-engine/src/index.ts"
       ]
-    }
+    },
+    "allowImportingTsExtensions": true
   },
   "include": [
     "src/**/*.ts",
     "src/**/*.tsx",
     "packages/**/*.ts",
-    "packages/**/*.tsx"
+    "packages/**/*.tsx",
+    "scripts/**/*.ts",
+    "build.ts",
+    "vite.config.ts"
   ],
   "exclude": ["node_modules", "packages/remote-control-server/web"]
 }
