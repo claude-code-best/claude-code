@@ -293,6 +293,7 @@ Feature flags control which functionality is enabled at runtime. 代码中统一
 ## Testing
 
 - **框架**: `bun:test`（内置断言 + mock）
+- **隔离**: `bun test --isolate`（CI 与 `bun run test` 均启用），每个测试文件使用独立的全局/模块注册表。`mock.module` 在 Bun 中是进程级全局，禁止依赖其他测试文件注入的 mock；部分 mock 必须包含被测代码用到的全部导出。
 - **单元测试**: 就近放置于 `src/**/__tests__/`，文件名 `<module>.test.ts`
 - **集成测试**: `tests/integration/` — 6 个文件（cli-arguments, context-build, message-pipeline, tool-chain, autonomy-lifecycle-user-flow, dependency-overrides）
 - **共享 mock/fixture**: `tests/mocks/`（api-responses, file-system, fixtures/）

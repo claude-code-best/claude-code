@@ -1,4 +1,5 @@
 import { afterAll, afterEach, describe, expect, mock, test } from 'bun:test'
+import * as realErrors from 'src/utils/errors.js'
 import { setupAxiosMock } from '../../../../../../tests/mocks/axios'
 
 // Each test below calls `mock.module('axios', ...)` per-test. Re-register a
@@ -9,6 +10,7 @@ afterAll(() => {
 })
 
 const _abortMock = () => ({
+  ...realErrors,
   AbortError: class AbortError extends Error {
     constructor(message?: string) {
       super(message)

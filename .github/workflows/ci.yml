@@ -40,10 +40,12 @@ jobs:
 
       - name: Test with Coverage
         run: |
-          # Tolerate pre-existing flaky tests (Bun mock pollution / order-dependent state).
-          # We still require lcov.info to be generated and contain real coverage data.
+          # Each test file runs in its own isolated global/module registry so
+          # mock.module() calls cannot leak into later files (Bun keeps module
+          # mocks process-global otherwise, which made results order-dependent).
+          # Failures are real: pipefail + the lcov assertions below are gates.
           set -o pipefail
-          bun test --coverage --coverage-reporter lcov --coverage-dir coverage 2>&1 | grep -vE '^\s*(\(pass\)|\(skip\))' | sed '/^.*\/__tests__\/.*:$/d' | cat -s
+          bun test --isolate --coverage --coverage-reporter lcov --coverage-dir coverage 2>&1 | grep -vE '^\s*(\(pass\)|\(skip\))' | sed '/^.*\/__tests__\/.*:$/d' | cat -s
           test -s coverage/lcov.info
           grep -q '^SF:' coverage/lcov.info
 

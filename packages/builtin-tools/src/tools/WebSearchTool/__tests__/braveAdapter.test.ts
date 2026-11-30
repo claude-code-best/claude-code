@@ -7,6 +7,7 @@ import {
   mock,
   test,
 } from 'bun:test'
+import * as realErrors from 'src/utils/errors.js'
 import { setupAxiosMock } from '../../../../../../tests/mocks/axios'
 
 // Each test below calls `mock.module('axios', ...)` per-test. Without an
@@ -22,6 +23,7 @@ afterAll(() => {
 // src/* path alias resolution. Provide AbortError directly so the dynamic
 // import in createAdapter() never needs to resolve the alias at runtime.
 const _abortMock = () => ({
+  ...realErrors,
   AbortError: class AbortError extends Error {
     constructor(message?: string) {
       super(message)
