@@ -1,9 +1,18 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
+import {
+  restoreModulesAfterFile,
+  snapshotModule,
+} from '../../../../tests/mocks/restoreModules'
+import * as __realGrowthbook from 'src/services/analytics/growthbook.js'
 
 // Mock bun:bundle before any imports that use feature()
 // Note: in the test environment AWAY_SUMMARY compile-time flag is false, so
 // isEnabled() will always return false regardless of the GrowthBook value.
 // We mock to true here to allow other feature-flagged code paths to be tested.
+const __restoreGrowthbook = snapshotModule(
+  'src/services/analytics/growthbook.js',
+  __realGrowthbook,
+)
 mock.module('bun:bundle', () => ({
   feature: (_name: string) => true,
 }))
@@ -175,3 +184,7 @@ describe('recap command call()', () => {
     expect(capturedSignal).toBe(fakeContext.abortController.signal)
   })
 })
+
+// Bun module mocks are process-global; restore the real modules so later
+// test files do not inherit these partial mocks.
+restoreModulesAfterFile(__restoreGrowthbook)

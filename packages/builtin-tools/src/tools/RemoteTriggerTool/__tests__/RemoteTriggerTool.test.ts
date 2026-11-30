@@ -8,6 +8,11 @@ import {
   mock,
   test,
 } from 'bun:test'
+import {
+  restoreModulesAfterFile,
+  snapshotModule,
+} from '../../../../../../tests/mocks/restoreModules'
+import * as __realGrowthbook from 'src/services/analytics/growthbook.js'
 import { authMock } from '../../../../../../tests/mocks/auth'
 import { setupAxiosMock } from '../../../../../../tests/mocks/axios'
 import * as realOauth from 'src/constants/oauth.js'
@@ -28,6 +33,10 @@ afterAll(() => {
   axiosHandle.useStubs = false
 })
 
+const __restoreGrowthbook = snapshotModule(
+  'src/services/analytics/growthbook.js',
+  __realGrowthbook,
+)
 mock.module('src/utils/auth.js', authMock)
 
 mock.module('src/services/oauth/client.js', () => ({
@@ -110,3 +119,7 @@ describe('RemoteTriggerTool audit', () => {
     })
   })
 })
+
+// Bun module mocks are process-global; restore the real modules so later
+// test files do not inherit these partial mocks.
+restoreModulesAfterFile(__restoreGrowthbook)

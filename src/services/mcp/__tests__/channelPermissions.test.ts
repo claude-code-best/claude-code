@@ -1,5 +1,14 @@
 import { mock, describe, expect, test } from 'bun:test'
+import {
+  restoreModulesAfterFile,
+  snapshotModule,
+} from '../../../../tests/mocks/restoreModules'
+import * as __realGrowthbook from 'src/services/analytics/growthbook.js'
 
+const __restoreGrowthbook = snapshotModule(
+  'src/services/analytics/growthbook.js',
+  __realGrowthbook,
+)
 mock.module('src/services/analytics/growthbook.js', () => ({
   getFeatureValue_CACHED_MAY_BE_STALE: () => false,
 }))
@@ -194,3 +203,7 @@ describe('filterPermissionRelayClients', () => {
     ).toEqual(['plugin:telegram:telegram'])
   })
 })
+
+// Bun module mocks are process-global; restore the real modules so later
+// test files do not inherit these partial mocks.
+restoreModulesAfterFile(__restoreGrowthbook)

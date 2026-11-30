@@ -7,6 +7,11 @@ import {
   afterEach,
   mock,
 } from 'bun:test'
+import {
+  restoreModulesAfterFile,
+  snapshotModule,
+} from '../../../tests/mocks/restoreModules'
+import * as __realEnvUtils from 'src/utils/envUtils.js'
 import * as path from 'node:path'
 import * as os from 'node:os'
 import { homedir } from 'node:os'
@@ -76,6 +81,10 @@ const mockedGetClaudeConfigHomeDir: (() => string) & {
   },
 )
 
+const __restoreEnvUtils = snapshotModule(
+  'src/utils/envUtils.js',
+  __realEnvUtils,
+)
 mock.module('src/utils/envUtils.js', () => ({
   getClaudeConfigHomeDir: mockedGetClaudeConfigHomeDir,
   isEnvTruthy: realIsEnvTruthy,
@@ -463,3 +472,7 @@ describe('multi-session file isolation', () => {
     expect(s.signature).toBe('500|100|400')
   })
 })
+
+// Bun module mocks are process-global; restore the real modules so later
+// test files do not inherit these partial mocks.
+restoreModulesAfterFile(__restoreEnvUtils)

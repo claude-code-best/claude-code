@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
 import {
+  restoreModulesAfterFile,
+  snapshotModule,
+} from '../../../../tests/mocks/restoreModules'
+import * as __realEnvUtils from 'src/utils/envUtils.js'
+import {
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -10,6 +15,10 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+const __restoreEnvUtils = snapshotModule(
+  'src/utils/envUtils.js',
+  __realEnvUtils,
+)
 mock.module('bun:bundle', () => ({
   feature: (_name: string) => true,
 }))
@@ -334,3 +343,7 @@ describe('break-cache command', () => {
     expect(typeof loaded.call).toBe('function')
   })
 })
+
+// Bun module mocks are process-global; restore the real modules so later
+// test files do not inherit these partial mocks.
+restoreModulesAfterFile(__restoreEnvUtils)

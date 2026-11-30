@@ -1,4 +1,9 @@
 import { afterEach, describe, expect, mock, test } from 'bun:test'
+import {
+  restoreModulesAfterFile,
+  snapshotModule,
+} from '../../../../tests/mocks/restoreModules'
+import * as __realBootstrapState from 'src/bootstrap/state.js'
 import { debugMock } from '../../../../tests/mocks/debug.js'
 import { logMock } from '../../../../tests/mocks/log.js'
 
@@ -6,6 +11,10 @@ import { logMock } from '../../../../tests/mocks/log.js'
 
 const noop = () => {}
 
+const __restoreBootstrapState = snapshotModule(
+  'src/bootstrap/state.js',
+  __realBootstrapState,
+)
 mock.module('src/utils/debug.ts', debugMock)
 mock.module('src/utils/log.ts', logMock)
 
@@ -521,3 +530,7 @@ describe('updateAgentProgress', () => {
     expect(task.progress.toolUseCount).toBeUndefined()
   })
 })
+
+// Bun module mocks are process-global; restore the real modules so later
+// test files do not inherit these partial mocks.
+restoreModulesAfterFile(__restoreBootstrapState)

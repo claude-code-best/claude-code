@@ -1,5 +1,10 @@
 import { describe, expect, test, beforeEach, afterEach, mock } from 'bun:test'
 import {
+  restoreModulesAfterFile,
+  snapshotModule,
+} from '../../../../../tests/mocks/restoreModules'
+import * as __realEnvUtils from 'src/utils/envUtils.js'
+import {
   isOpenAIThinkingEnabled,
   buildOpenAIRequestBody,
 } from '../requestBody.js'
@@ -8,6 +13,10 @@ import {
 // override pollution from other test files (debug-tool-call, issue,
 // break-cache, MagicDocs/prompts, SessionMemory/prompts, cacheStats) that
 // mock this module without exporting isEnvDefinedFalsy.
+const __restoreEnvUtils = snapshotModule(
+  'src/utils/envUtils.js',
+  __realEnvUtils,
+)
 mock.module('src/utils/envUtils.js', () => ({
   isEnvTruthy: (v: string | boolean | undefined): boolean => {
     if (!v) return false
@@ -310,3 +319,7 @@ describe('buildOpenAIRequestBody — thinking params', () => {
     expect(body.tool_choice).toBeUndefined()
   })
 })
+
+// Bun module mocks are process-global; restore the real modules so later
+// test files do not inherit these partial mocks.
+restoreModulesAfterFile(__restoreEnvUtils)

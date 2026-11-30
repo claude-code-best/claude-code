@@ -7,11 +7,20 @@ import {
   mock,
   test,
 } from 'bun:test'
+import {
+  restoreModulesAfterFile,
+  snapshotModule,
+} from '../../../../tests/mocks/restoreModules'
+import * as __realBootstrapState from 'src/bootstrap/state.js'
 import type { LocalJSXCommandCall } from '../../../types/command.js'
 import { debugMock } from '../../../../tests/mocks/debug.js'
 import { logMock } from '../../../../tests/mocks/log.js'
 
 // ── Mock module-level side effects before any imports ──
+const __restoreBootstrapState = snapshotModule(
+  'src/bootstrap/state.js',
+  __realBootstrapState,
+)
 mock.module('src/utils/log.ts', logMock)
 mock.module('src/utils/debug.ts', debugMock)
 mock.module('bun:bundle', () => ({
@@ -737,3 +746,7 @@ describe('autofix-pr/index.ts load()', () => {
     expect(typeof loaded.call).toBe('function')
   })
 })
+
+// Bun module mocks are process-global; restore the real modules so later
+// test files do not inherit these partial mocks.
+restoreModulesAfterFile(__restoreBootstrapState)
