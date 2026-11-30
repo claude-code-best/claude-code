@@ -1,5 +1,10 @@
 import { mock, describe, expect, test } from 'bun:test'
 import { debugMock } from '../../../../../../tests/mocks/debug'
+import {
+  restoreModulesAfterFile,
+  snapshotModule,
+} from '../../../../../../tests/mocks/restoreModules'
+import * as __realMessages from 'src/utils/messages.js'
 
 // ─── Mocks for agentToolUtils.ts dependencies ───
 // Only mock modules that are truly unavailable or cause side effects.
@@ -40,6 +45,10 @@ mock.module('src/Tool.js', () => ({
 }))
 
 // messages.ts is complex - provide stubs for all named exports
+const __restoreMessages = snapshotModule(
+  'src/utils/messages.ts',
+  __realMessages,
+)
 mock.module('src/utils/messages.ts', () => ({
   extractTextContent: (content: any[]) =>
     content
@@ -237,3 +246,7 @@ describe('getLastToolUseName', () => {
     expect(getLastToolUseName(msg)).toBeUndefined()
   })
 })
+
+// Bun module mocks are process-global; restore the real modules so later
+// test files do not inherit these partial mocks.
+restoreModulesAfterFile(__restoreMessages)
