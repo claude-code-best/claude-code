@@ -1,8 +1,19 @@
 import { expect, test, mock } from 'bun:test'
+import {
+  restoreModulesAfterFile,
+  snapshotModule,
+} from '../../../tests/mocks/restoreModules'
+import * as __realUuid from 'src/utils/uuid.js'
+import * as __realMessages from 'src/utils/messages.js'
 
 // Note: mock specifier must resolve to the same module that impl actually imports (bun mock.module
 // matches by resolved module). impl uses '@claude-code-best/builtin-tools/...' and 'src/*' alias
 // path imports, so the same specifier is used here.
+const __restoreUuid = snapshotModule('src/utils/uuid.js', __realUuid)
+const __restoreMessages = snapshotModule(
+  'src/utils/messages.js',
+  __realMessages,
+)
 mock.module(
   '@claude-code-best/builtin-tools/tools/AgentTool/runAgent.js',
   () => ({
@@ -396,3 +407,7 @@ test('extractStructuredOutput: broken JSON returns null (does not throw)', () =>
     extractStructuredOutput([{ type: 'text', text: '{"a":1,}' }]), // trailing comma — no syntax repair
   ).toBeNull()
 })
+
+// Bun module mocks are process-global; restore the real modules so later
+// test files do not inherit these partial mocks.
+restoreModulesAfterFile(__restoreUuid, __restoreMessages)

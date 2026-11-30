@@ -1,8 +1,17 @@
 import { describe, test, expect } from 'bun:test'
+import {
+  restoreModulesAfterFile,
+  snapshotModule,
+} from '../../../../../../tests/mocks/restoreModules'
+import * as __realGrowthbook from 'src/services/analytics/growthbook.js'
 import { mock } from 'bun:test'
 import { logMock } from '../../../../../../tests/mocks/log'
 import { debugMock } from '../../../../../../tests/mocks/debug'
 
+const __restoreGrowthbook = snapshotModule(
+  'src/services/analytics/growthbook.js',
+  __realGrowthbook,
+)
 mock.module('src/utils/log.ts', logMock)
 mock.module('src/utils/debug.ts', debugMock)
 
@@ -233,3 +242,7 @@ describe('SearchExtraToolsTool search enhancements', () => {
     expect(blockParam.content).toContain('No matching deferred tools found')
   })
 })
+
+// Bun module mocks are process-global; restore the real modules so later
+// test files do not inherit these partial mocks.
+restoreModulesAfterFile(__restoreGrowthbook)

@@ -19,6 +19,8 @@
  *     verbatim (call doesn't parse them itself)
  */
 import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test';
+import { restoreModulesAfterFile, snapshotModule } from '../../../../tests/mocks/restoreModules';
+import * as __realGrowthbook from 'src/services/analytics/growthbook.js';
 import { debugMock } from '../../../../tests/mocks/debug.js';
 import { logMock } from '../../../../tests/mocks/log.js';
 import { setupAxiosMock } from '../../../../tests/mocks/axios.js';
@@ -44,6 +46,7 @@ afterAll(() => {
 });
 
 // Mock dependency chain before any subject import
+const __restoreGrowthbook = snapshotModule('src/services/analytics/growthbook.js', __realGrowthbook);
 mock.module('src/utils/debug.ts', debugMock);
 mock.module('src/utils/log.ts', logMock);
 mock.module('src/services/analytics/index.js', () => ({
@@ -307,3 +310,7 @@ describe('ultrareviewCommand.call: gate branches', () => {
     expect(_capturedLaunchArgs).toEqual(['42']);
   });
 });
+
+// Bun module mocks are process-global; restore the real modules so later
+// test files do not inherit these partial mocks.
+restoreModulesAfterFile(__restoreGrowthbook);

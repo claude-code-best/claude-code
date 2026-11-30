@@ -1,4 +1,9 @@
 import { afterAll, describe, test, expect, mock, beforeEach } from 'bun:test'
+import {
+  restoreModulesAfterFile,
+  snapshotModule,
+} from '../../../../tests/mocks/restoreModules'
+import * as __realEnvUtils from 'src/utils/envUtils.js'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
@@ -80,6 +85,10 @@ function realFirstPartyNameToCanonical(name: string): string {
   return name
 }
 
+const __restoreEnvUtils = snapshotModule(
+  'src/utils/envUtils.js',
+  __realEnvUtils,
+)
 mock.module('src/utils/model/model.js', () => ({
   getMainLoopModel: mockGetMainLoopModel,
   getSmallFastModel: mock(() => 'claude-haiku'),
@@ -408,3 +417,7 @@ describe('buildMagicDocsUpdatePrompt – dynamic variable substitution', () => {
     expect(result).toContain('model=claude-haiku')
   })
 })
+
+// Bun module mocks are process-global; restore the real modules so later
+// test files do not inherit these partial mocks.
+restoreModulesAfterFile(__restoreEnvUtils)

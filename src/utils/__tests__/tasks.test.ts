@@ -5,6 +5,11 @@ import { beforeEach, afterEach, describe, expect, mock, test } from 'bun:test'
 
 import { logMock } from '../../../tests/mocks/log'
 import { debugMock } from '../../../tests/mocks/debug'
+import {
+  restoreModulesAfterFile,
+  snapshotModule,
+} from '../../../tests/mocks/restoreModules'
+import * as __realBootstrapState from 'src/bootstrap/state.js'
 
 // Mock dependencies before importing the module under test
 mock.module('src/utils/log.ts', logMock)
@@ -12,6 +17,10 @@ mock.module('src/utils/debug.ts', debugMock)
 mock.module('bun:bundle', () => ({
   feature: () => false,
 }))
+const __restoreBootstrapState = snapshotModule(
+  'src/bootstrap/state.ts',
+  __realBootstrapState,
+)
 mock.module('src/bootstrap/state.ts', () => ({
   getSessionId: () => 'test-session-123',
   getIsNonInteractiveSession: () => false,
@@ -644,3 +653,7 @@ describe('concurrent task creation', () => {
     }
   })
 })
+
+// Bun module mocks are process-global; restore the real modules so later
+// test files do not inherit these partial mocks.
+restoreModulesAfterFile(__restoreBootstrapState)

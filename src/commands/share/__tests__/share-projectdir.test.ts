@@ -16,6 +16,11 @@ import {
   mock,
   test,
 } from 'bun:test'
+import {
+  restoreModulesAfterFile,
+  snapshotModule,
+} from '../../../../tests/mocks/restoreModules'
+import * as __realBootstrapState from 'src/bootstrap/state.js'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { promisify } from 'node:util'
 import { tmpdir } from 'node:os'
@@ -56,6 +61,10 @@ const execFileMockPD = (
 // child_process (e.g. src/services/skillLearning/projectContext.ts which uses
 // execFileSync for git) gets our stubs and breaks.
 let useShareProjectdirCpStubs = false
+const __restoreBootstrapState = snapshotModule(
+  'src/bootstrap/state.js',
+  __realBootstrapState,
+)
 mock.module('node:child_process', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const real = require('node:child_process') as Record<string, unknown>
@@ -207,3 +216,7 @@ describe('share command — getTranscriptPath projectDir branch', () => {
     expect(result.value.length).toBeGreaterThan(0)
   })
 })
+
+// Bun module mocks are process-global; restore the real modules so later
+// test files do not inherit these partial mocks.
+restoreModulesAfterFile(__restoreBootstrapState)

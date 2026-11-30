@@ -2,9 +2,18 @@
  * Windows default shell: PowerShell tool on by default; ! routing prefers it.
  */
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
+import {
+  restoreModulesAfterFile,
+  snapshotModule,
+} from '../../../../tests/mocks/restoreModules'
+import * as __realPlatform from 'src/utils/platform.js'
 
 const settingsState: { defaultShell?: 'bash' | 'powershell' } = {}
 
+const __restorePlatform = snapshotModule(
+  'src/utils/platform.js',
+  __realPlatform,
+)
 mock.module('src/utils/settings/settings.js', () => ({
   getInitialSettings: () => ({ ...settingsState }),
 }))
@@ -71,3 +80,7 @@ describe('resolveDefaultShell (windows)', () => {
     expect(resolveDefaultShell()).toBe('bash')
   })
 })
+
+// Bun module mocks are process-global; restore the real modules so later
+// test files do not inherit these partial mocks.
+restoreModulesAfterFile(__restorePlatform)
