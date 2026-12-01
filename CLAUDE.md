@@ -54,13 +54,10 @@ bun run format            # format all (全项目)
 bun run check             # lint + format check (全项目)
 bun run check:fix         # lint + format auto-fix
 
-# Health check
-bun run health
-
 # Check unused exports
 bun run check:unused
 
-# Full check (typecheck + lint fix + test) — 任务完成后必须运行
+# Full check (typecheck + lint/format check + test) — 任务完成后必须运行
 bun run precheck
 
 # Remote Control Server
