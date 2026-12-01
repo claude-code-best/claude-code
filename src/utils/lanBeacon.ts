@@ -63,6 +63,14 @@ export class LanBeacon extends EventEmitter {
   private cleanupTimer: ReturnType<typeof setInterval> | null = null
   private peers: Map<string, LanAnnounce> = new Map()
   private announce: LanAnnounce
+  /**
+   * Guard for the async bind callback: socket.bind() invokes its callback
+   * asynchronously, so stop() can run before membership setup and timer
+   * creation. Without this flag the callback would still create two
+   * intervals that stop() can no longer see — leaking handles and keeping
+   * the process alive.
+   */
+  private stopped = false
 
   constructor(announce: Omit<LanAnnounce, 'proto' | 'ts'>) {
     super()
@@ -79,6 +87,7 @@ export class LanBeacon extends EventEmitter {
   start(): void {
     if (this.socket) return
 
+    this.stopped = false
     try {
       this.socket = createSocket({ type: 'udp4', reuseAddr: true })
 
@@ -104,16 +113,27 @@ export class LanBeacon extends EventEmitter {
         }
       })
 
-      this.socket.bind(MULTICAST_PORT, () => {
+      // Capture the socket identity: the bind callback runs asynchronously,
+      // so a stop(); start() cycle can install a new socket before it fires.
+      // Comparing against the captured reference (instead of just a `stopped`
+      // flag) ensures the stale callback never touches the new cycle's socket
+      // or creates timers this instance would attribute to the new cycle.
+      const boundSocket = this.socket
+      boundSocket.bind(MULTICAST_PORT, () => {
+        // stop() may have run while bind was still in flight, or the socket
+        // may have been replaced by a later start(); bail out instead of
+        // creating timers that can never be cleared.
+        if (this.stopped || this.socket !== boundSocket) return
+
         try {
           // Specify the local LAN interface for multicast membership.
           // Without this, Windows may bind to a WSL/Docker virtual adapter
           // and multicast packets never reach the real LAN.
           const localIp = this.announce.ip
-          this.socket!.addMembership(MULTICAST_GROUP, localIp)
-          this.socket!.setMulticastInterface(localIp)
-          this.socket!.setMulticastTTL(1) // link-local only
-          this.socket!.setBroadcast(true)
+          boundSocket.addMembership(MULTICAST_GROUP, localIp)
+          boundSocket.setMulticastInterface(localIp)
+          boundSocket.setMulticastTTL(1) // link-local only
+          boundSocket.setBroadcast(true)
         } catch (err) {
           logError(err as Error)
         }
@@ -141,6 +161,7 @@ export class LanBeacon extends EventEmitter {
    * Stop broadcasting and close the socket.
    */
   stop(): void {
+    this.stopped = true
     if (this.announceTimer) {
       clearInterval(this.announceTimer)
       this.announceTimer = null
@@ -151,7 +172,10 @@ export class LanBeacon extends EventEmitter {
     }
     if (this.socket) {
       try {
-        this.socket.dropMembership(MULTICAST_GROUP)
+        // Mirror addMembership(MULTICAST_GROUP, localIp) — dropping the
+        // membership without the interface argument may target a different
+        // default interface and silently fail.
+        this.socket.dropMembership(MULTICAST_GROUP, this.announce.ip)
       } catch {
         // May fail if socket already closed
       }
