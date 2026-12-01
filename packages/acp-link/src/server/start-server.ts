@@ -9,6 +9,7 @@ import {
   WsPayloadTooLargeError,
   decodeJsonWsMessage,
   isJsonRpc2Message,
+  type JsonWsMessage,
 } from '../ws-message.js'
 import { authTokensEqual, extractWebSocketAuthToken } from '../ws-auth.js'
 import { cancelPendingPermissions } from './acp-client.js'
@@ -20,6 +21,7 @@ import {
   HEARTBEAT_INTERVAL_MS,
   clients,
   createRelayWs,
+  enqueueClientDispatch,
   getAuthToken,
   getRcsUpstream,
   logRelay,
@@ -33,6 +35,34 @@ import {
   createClientState,
   type ServerConfig,
 } from './types.js'
+
+/**
+ * Control-plane messages resolve in-flight operations instead of starting new
+ * ones: a permission response resolves the pending requestPermission promise,
+ * a cancellation aborts the current turn. Routing them through the per-client
+ * dispatch queue would deadlock — handlePrompt awaits connection.prompt(...),
+ * whose requestPermission resolves only when a permission_response is
+ * processed, and that response would sit queued behind the prompt until the
+ * turn finished. Stateless keepalives (`ping`) are also included: queueing them
+ * behind a long prompt would starve the client's liveness detection. Everything
+ * else stays serialized per client (see enqueueClientDispatch).
+ */
+export function isControlPlaneMessage(raw: unknown): boolean {
+  if (isJsonRpc2Message(raw)) {
+    return raw.method === 'session/cancel' || raw.method === '$/cancel_request'
+  }
+  if (typeof raw === 'object' && raw !== null) {
+    const type = (raw as { type?: unknown }).type
+    return (
+      type === 'permission_response' ||
+      type === 'cancel' ||
+      // `ping` is a stateless keepalive: queueing it behind a long-running
+      // prompt would starve the client's liveness detection.
+      type === 'ping'
+    )
+  }
+  return false
+}
 
 export async function startServer(config: ServerConfig): Promise<void> {
   const { port, host, command, args, cwd, token, https } = config
@@ -71,21 +101,29 @@ export async function startServer(config: ServerConfig): Promise<void> {
     const relayState = createClientState()
     clients.set(relayWs, relayState)
 
-    rcsUpstream.setMessageHandler(async msg => {
-      try {
-        // The RCS relay forwards messages from the Web UI. Accept both
-        // JSON-RPC 2.0 (audit §8.12) and the legacy `{type, payload}` envelope.
-        if (isJsonRpc2Message(msg)) {
-          logRelay.debug({ method: msg.method }, 'processing jsonrpc')
-          await dispatchJsonRpcMessage(relayWs, msg)
-        } else {
-          const data = decodeClientMessage(msg)
-          logRelay.debug({ type: data.type }, 'processing')
-          await dispatchClientMessage(relayWs, data)
+    rcsUpstream.setMessageHandler(msg => {
+      const run = async () => {
+        try {
+          // The RCS relay forwards messages from the Web UI. Accept both
+          // JSON-RPC 2.0 (audit §8.12) and the legacy `{type, payload}` envelope.
+          if (isJsonRpc2Message(msg)) {
+            logRelay.debug({ method: msg.method }, 'processing jsonrpc')
+            await dispatchJsonRpcMessage(relayWs, msg)
+          } else {
+            const data = decodeClientMessage(msg)
+            logRelay.debug({ type: data.type }, 'processing')
+            await dispatchClientMessage(relayWs, data)
+          }
+        } catch (error) {
+          logRelay.error({ error: (error as Error).message }, 'handler error')
         }
-      } catch (error) {
-        logRelay.error({ error: (error as Error).message }, 'handler error')
       }
+      if (isControlPlaneMessage(msg)) {
+        // Bypass the queue: see isControlPlaneMessage.
+        void run()
+        return
+      }
+      enqueueClientDispatch(relayState, run)
     })
 
     rcsUpstream.connect().catch(err => {
@@ -140,19 +178,17 @@ export async function startServer(config: ServerConfig): Promise<void> {
             state.isAlive = true
           })
         },
-        async onMessage(event, ws) {
+        onMessage(event, ws) {
+          const state = clients.get(ws)
+          // Decode up front so queue-vs-bypass routing can inspect the message
+          // type. Decode errors are handled here; dispatch errors inside
+          // `handle` keep the original error response behavior.
+          let decoded: JsonWsMessage
+          let data: ReturnType<typeof decodeClientMessage> | null = null
           try {
-            // Decode the raw frame once. JSON-RPC 2.0 messages are routed by
-            // method name (audit §8.1, §8.4, §8.5); legacy `{type, payload}`
-            // messages keep the existing dispatch path for backwards compat.
-            const decoded = decodeJsonWsMessage(event.data)
-            if (isJsonRpc2Message(decoded)) {
-              logWs.debug({ method: decoded.method }, 'received jsonrpc')
-              await dispatchJsonRpcMessage(ws, decoded)
-            } else {
-              const data = decodeClientMessage(decoded)
-              logWs.debug({ type: data.type }, 'received')
-              await dispatchClientMessage(ws, data)
+            decoded = decodeJsonWsMessage(event.data)
+            if (!isJsonRpc2Message(decoded)) {
+              data = decodeClientMessage(decoded)
             }
           } catch (error) {
             if (error instanceof WsPayloadTooLargeError) {
@@ -161,15 +197,48 @@ export async function startServer(config: ServerConfig): Promise<void> {
               return
             }
             logWs.error({ error: (error as Error).message }, 'message error')
-            const state = clients.get(ws)
+            const current = clients.get(ws)
             sendJsonRpcError(
               ws,
-              state,
-              state?.pendingJsonRpc?.id ?? null,
+              current,
+              current?.pendingJsonRpc?.id ?? null,
               JSONRPC_PARSE_ERROR,
               `Error: ${(error as Error).message}`,
             )
+            return
           }
+          const handle = async () => {
+            try {
+              // JSON-RPC 2.0 messages are routed by method name (audit §8.1,
+              // §8.4, §8.5); legacy `{type, payload}` messages keep the
+              // existing dispatch path for backwards compat.
+              if (isJsonRpc2Message(decoded)) {
+                logWs.debug({ method: decoded.method }, 'received jsonrpc')
+                await dispatchJsonRpcMessage(ws, decoded)
+              } else if (data) {
+                logWs.debug({ type: data.type }, 'received')
+                await dispatchClientMessage(ws, data)
+              }
+            } catch (error) {
+              logWs.error({ error: (error as Error).message }, 'message error')
+              const current = clients.get(ws)
+              sendJsonRpcError(
+                ws,
+                current,
+                current?.pendingJsonRpc?.id ?? null,
+                JSONRPC_PARSE_ERROR,
+                `Error: ${(error as Error).message}`,
+              )
+            }
+          }
+          // Control-plane messages resolve in-flight operations and must not
+          // queue behind a long-running prompt (see isControlPlaneMessage).
+          if (isControlPlaneMessage(decoded)) {
+            return handle()
+          }
+          // node-ws invokes async onMessage handlers without awaiting them.
+          // Pipelined requests must not clobber the single pendingJsonRpc slot.
+          return state ? enqueueClientDispatch(state, handle) : handle()
         },
         onClose(_event, ws) {
           logWs.info('client disconnected')
