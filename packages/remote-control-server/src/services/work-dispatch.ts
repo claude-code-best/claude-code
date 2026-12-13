@@ -95,7 +95,7 @@ export function heartbeatWork(workId: string): {
   last_heartbeat: string
   ttl_seconds: number
 } {
-  storeUpdateWorkItem(workId, {} as any) // just bump updatedAt
+  storeUpdateWorkItem(workId, {}) // just bump updatedAt
   const item = storeGetWorkItem(workId)
   const now = new Date()
   return {
