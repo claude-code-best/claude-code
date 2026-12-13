@@ -1,3 +1,7 @@
+import type {
+  PipeMessage,
+  PipePermissionResponsePayload,
+} from '../pipeTransport.js'
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
   clearPendingPipePermissions,
@@ -11,23 +15,23 @@ afterEach(() => {
   clearPendingPipePermissions()
 })
 
-function makeToolUseConfirm(overrides: Record<string, unknown> = {}) {
+function makeToolUseConfirm(): Parameters<
+  typeof tryRelayPipePermissionRequest
+>[0] {
   return {
-    assistantMessage: { message: { id: 'msg-1' } },
     tool: { name: 'Bash' },
     description: 'Run command',
     input: { command: 'echo hello' },
     toolUseID: 'tool-1',
     permissionResult: { behavior: 'ask', message: 'Approve?' },
     permissionPromptStartTimeMs: 1,
-    ...overrides,
-  } as any
+  }
 }
 
 describe('pipe permission relay', () => {
   test('serializes permission requests through the active pipe sender', () => {
-    const sent: any[] = []
-    setPipeRelay((message: any) => {
+    const sent: PipeMessage[] = []
+    setPipeRelay(message => {
       sent.push(message)
     })
 
@@ -39,7 +43,7 @@ describe('pipe permission relay', () => {
     expect(requestId).toBeString()
     expect(sent).toHaveLength(1)
     expect(sent[0].type).toBe('permission_request')
-    const payload = JSON.parse(sent[0].data)
+    const payload = JSON.parse(sent[0].data ?? '')
     expect(payload.requestId).toBe(requestId)
     expect(payload.toolName).toBe('Bash')
     expect(payload.input).toEqual({ command: 'echo hello' })
@@ -47,7 +51,7 @@ describe('pipe permission relay', () => {
 
   test('dispatches permission responses to the pending request handler', () => {
     setPipeRelay(() => {})
-    const seen: any[] = []
+    const seen: PipePermissionResponsePayload[] = []
     const requestId = tryRelayPipePermissionRequest(
       makeToolUseConfirm(),
       payload => {

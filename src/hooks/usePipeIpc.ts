@@ -19,12 +19,9 @@ import * as mm from './useMasterMonitor.js'
 import { getSessionId as _getSessionId } from '../bootstrap/state.js'
 import * as lb from '../utils/lanBeacon.js'
 import * as pp from '../utils/pipePermissionRelay.js'
-import * as osm from 'os'
-import type {
-  PipeMessage,
-  PipeServer,
-  PipeIpcState,
-} from '../utils/pipeTransport.js'
+import * as osm from 'node:os'
+import type { PipeServer } from '../utils/pipeTransport.js'
+import { createPipeMessageHandler } from '../utils/pipeMessageHandler.js'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -137,124 +134,6 @@ function refreshDiscoveredPipes(
         ),
       },
     }
-  })
-}
-
-// ---------------------------------------------------------------------------
-// Phase: Register message handlers on server
-// ---------------------------------------------------------------------------
-
-function registerMessageHandlers(
-  server: PipeServer,
-  machineId: string,
-  store: StoreApi,
-  handleIncomingPrompt: (content: string) => boolean,
-): void {
-  // Auto-reply pings for health checks
-  server.onMessage((msg: PipeMessage, reply) => {
-    if (msg.type === 'ping') reply({ type: 'pong' })
-  })
-
-  // Handle attach requests
-  server.onMessage((msg: PipeMessage, reply) => {
-    if (msg.type !== 'attach_request') return
-    const state = store.getState()
-    const currentPipeState = pt.getPipeIpc(state)
-    if (pt.isPipeControlled(currentPipeState)) {
-      reply({ type: 'attach_reject', data: 'Already controlled' })
-      return
-    }
-    // Allow LAN peers (different machineId) to attach regardless of role.
-    const isLanPeer = msg.meta?.machineId && msg.meta.machineId !== machineId
-    if (!isLanPeer && currentPipeState.role !== 'sub') {
-      reply({
-        type: 'attach_reject',
-        data: 'Only sub sessions can be attached.',
-      })
-      return
-    }
-    reply({ type: 'attach_accept' })
-
-    // The transport binds reply to the peer that sent attach_request.
-    // Selecting the newest socket can send permission prompts to another peer.
-    pp.setPipeRelay(reply)
-
-    store.setState(prev => ({
-      ...prev,
-      pipeIpc: {
-        ...pt.getPipeIpc(prev),
-        role: 'sub',
-        displayRole: pt.getPipeDisplayRole(pt.getPipeIpc(prev)),
-        attachedBy: msg.from ?? 'unknown',
-      },
-    }))
-  })
-
-  // Handle prompts from master
-  server.onMessage((msg: PipeMessage, reply) => {
-    if (msg.type === 'prompt' && msg.data) {
-      const accepted = handleIncomingPrompt(msg.data)
-      if (accepted) {
-        reply({ type: 'prompt_ack', data: 'accepted' })
-      } else {
-        reply({
-          type: 'error',
-          data: 'Slave is busy and could not accept the prompt.',
-        })
-      }
-    }
-  })
-
-  // Handle permission decisions from master
-  server.onMessage((msg: PipeMessage, _reply) => {
-    if (msg.type !== 'permission_response' && msg.type !== 'permission_cancel')
-      return
-    const { resolvePipePermissionResponse, cancelPipePermissionRequest } = pp
-
-    try {
-      const payload = msg.data ? JSON.parse(msg.data) : undefined
-      if (!payload?.requestId) return
-      if (msg.type === 'permission_response') {
-        resolvePipePermissionResponse(payload)
-      } else {
-        cancelPipePermissionRequest(payload.requestId, payload.reason)
-      }
-    } catch {
-      // Malformed — ignore
-    }
-  })
-
-  // Handle relay mute/unmute from master
-  server.onMessage((msg: PipeMessage, _reply) => {
-    if (msg.type === 'relay_mute') {
-      pp.setRelayMuted(true)
-    } else if (msg.type === 'relay_unmute') {
-      pp.setRelayMuted(false)
-    }
-  })
-
-  // Handle detach
-  server.onMessage((msg: PipeMessage, _reply) => {
-    if (msg.type !== 'detach') return
-    const { clearPendingPipePermissions } = pp
-    clearPendingPipePermissions('Pipe detached before permission was resolved.')
-    pp.setPipeRelay(null)
-    store.setState(prev => ({
-      ...prev,
-      pipeIpc: (() => {
-        const pipeIpc = pt.getPipeIpc(prev)
-        const nextRole = pipeIpc.subIndex != null ? 'sub' : 'main'
-        const nextPipeState: PipeIpcState = {
-          ...pipeIpc,
-          role: nextRole,
-          attachedBy: null,
-        }
-        return {
-          ...nextPipeState,
-          displayRole: pt.getPipeDisplayRole(nextPipeState),
-        }
-      })(),
-    }))
   })
 }
 
@@ -538,7 +417,18 @@ export function usePipeIpc({
         }))
 
         // --- Phase 4: Message handlers ---
-        registerMessageHandlers(server, machId, store, handleIncomingPrompt)
+        server.onMessage(
+          createPipeMessageHandler({
+            machineId: machId,
+            read: () => pt.getPipeIpc(store.getState()),
+            update: transform =>
+              store.setState(prev => ({
+                ...prev,
+                pipeIpc: transform(pt.getPipeIpc(prev)),
+              })),
+            handleIncomingPrompt,
+          }),
+        )
 
         // --- Phase 5: Heartbeat ---
         const HEARTBEAT_INTERVAL_MS = 5000
