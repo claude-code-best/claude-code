@@ -1,3 +1,4 @@
+import { strict as assert } from 'node:assert'
 import type {
   PipeMessage,
   PipePermissionResponsePayload,
@@ -60,8 +61,9 @@ describe('pipe permission relay', () => {
     )
 
     expect(requestId).toBeString()
+    assert.ok(requestId, 'Expected a request ID')
     const resolved = resolvePipePermissionResponse({
-      requestId: requestId!,
+      requestId,
       behavior: 'allow',
       updatedInput: { command: 'echo ok' },
       permissionUpdates: [],

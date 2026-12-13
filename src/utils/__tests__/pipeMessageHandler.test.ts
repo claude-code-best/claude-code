@@ -1,3 +1,4 @@
+import { strict as assert } from 'node:assert'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { createPipeMessageHandler } from '../pipeMessageHandler.js'
 import {
@@ -45,7 +46,7 @@ function createSession(subIndex: number | null = 2) {
   return { read, peer }
 }
 
-function requestPermission(seen: PipePermissionResponsePayload[]) {
+function tryRequestPermission(seen: PipePermissionResponsePayload[]) {
   return tryRelayPipePermissionRequest(
     {
       tool: { name: 'Read' },
@@ -57,6 +58,12 @@ function requestPermission(seen: PipePermissionResponsePayload[]) {
     },
     response => seen.push(response),
   )
+}
+
+function requestPermission(seen: PipePermissionResponsePayload[]): string {
+  const id = tryRequestPermission(seen)
+  assert.ok(id, 'Expected the attached peer to receive a permission request')
+  return id
 }
 
 describe('pipe message handler', () => {
@@ -104,7 +111,7 @@ describe('pipe message handler', () => {
     expect(read().attachedBy).toBe('other')
     client.send({ type: 'relay_mute' })
     expect(isRelayMuted()).toBe(true)
-    expect(requestPermission([])).toBeNull()
+    expect(tryRequestPermission([])).toBeNull()
     client.send({ type: 'relay_unmute' })
     expect(isRelayMuted()).toBe(false)
     client.send({ type: 'detach' })
@@ -130,7 +137,7 @@ describe('pipe message handler', () => {
       }),
     })
     expect(seen).toEqual([])
-    const approval = {
+    const approval: PipePermissionResponsePayload = {
       requestId,
       behavior: 'allow',
       updatedInput: { file_path: 'ok.ts' },
