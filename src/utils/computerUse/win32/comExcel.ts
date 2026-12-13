@@ -4,25 +4,15 @@
  * Each operation opens and closes Excel to avoid orphaned processes.
  */
 
-import { parseExcelInfo, parseExcelRange, parseCellValue } from './excelData.js'
+import {
+  type CellInfo,
+  type ExcelInfo,
+  parseExcelInfo,
+  parseExcelRange,
+  parseCellValue,
+} from './excelData.js'
 
-export interface CellInfo {
-  row: number
-  col: number
-  value: string | number | boolean | null
-  formula?: string
-}
-
-export interface SheetInfo {
-  name: string
-  usedRange: { rows: number; cols: number }
-  cells: CellInfo[]
-}
-
-export interface ExcelInfo {
-  sheets: SheetInfo[]
-  sheetNames: string[]
-}
+export type { CellInfo, ExcelInfo, SheetInfo } from './excelData.js'
 
 function ps(script: string): string {
   const result = Bun.spawnSync({

@@ -1,4 +1,20 @@
-import type { CellInfo, ExcelInfo } from './comExcel.js'
+export interface CellInfo {
+  row: number
+  col: number
+  value: string | number | boolean | null
+  formula?: string
+}
+
+export interface SheetInfo {
+  name: string
+  usedRange: { rows: number; cols: number }
+  cells: CellInfo[]
+}
+
+export interface ExcelInfo {
+  sheets: SheetInfo[]
+  sheetNames: string[]
+}
 
 // PowerShell may collapse a single-element array to the element itself.
 function list(value: unknown): unknown[] {
