@@ -14,6 +14,12 @@ import { asSystemPrompt } from '../../utils/systemPromptType.js'
 import { FallbackTriggeredError } from '../../services/api/withRetry.js'
 import { selectableUserMessagesFilter } from '../userMessageSelection.js'
 import { finalResult } from '../sdkResult.js'
+import {
+  createSubagentContext,
+  runForkedAgent,
+} from '../../utils/forkedAgent.js'
+import { execAgentHook } from '../../utils/hooks/execAgentHook.js'
+import { buildSideQuestionFallbackParams } from '../../utils/queryContext.js'
 import { localCommandMessages } from '../sdkMessages.js'
 
 const flags = [
@@ -54,6 +60,7 @@ function queryParams(callModel: QueryDeps['callModel']): QueryParams {
       uuid: randomUUID,
     },
     toolUseContext: {
+      runQuery: query,
       options: {
         commands: [],
         debug: false,
@@ -92,6 +99,79 @@ async function run(params: QueryParams) {
   await generator.return({ reason: 'aborted_streaming' })
   throw Error('query did not terminate')
 }
+
+describe('session-owned nested queries', () => {
+  test('parallel side questions retain their own runner through nested agent forks', async () => {
+    async function askSideQuestion(label: string) {
+      const { toolUseContext: root, canUseTool } = queryParams(
+        async function* () {},
+      )
+      const answer = createAssistantMessage({ content: label })
+      const seen: QueryParams[] = []
+      const params = await buildSideQuestionFallbackParams({
+        runQuery: async function* (request) {
+          seen.push(request)
+          yield answer
+          return { reason: 'completed' }
+        },
+        tools: [],
+        commands: [],
+        mcpClients: [],
+        messages: [],
+        readFileState: root.readFileState,
+        getAppState: root.getAppState,
+        setAppState: root.setAppState,
+        customSystemPrompt: 'side question',
+        appendSystemPrompt: undefined,
+        thinkingConfig: { type: 'disabled' },
+        agents: [],
+      })
+      const parent = createSubagentContext(params.toolUseContext)
+      const result = await runForkedAgent({
+        cacheSafeParams: { ...params, toolUseContext: parent },
+        canUseTool,
+        querySource: label,
+        forkLabel: label,
+        promptMessages: [createUserMessage({ content: label })],
+        skipTranscript: true,
+      })
+      expect(result.messages).toEqual([answer])
+      expect(seen.map(request => request.querySource)).toEqual([label])
+      const child = seen[0]!.toolUseContext
+      expect(child.runQuery).toBe(params.toolUseContext.runQuery)
+      expect(child.readFileState).not.toBe(parent.readFileState)
+      expect(child.abortController).not.toBe(parent.abortController)
+    }
+    await Promise.all([askSideQuestion('left'), askSideQuestion('right')])
+  })
+
+  test('agent hooks run on the parent runner with isolated cancellation', async () => {
+    const { toolUseContext: parent } = queryParams(async function* () {})
+    const signals: AbortSignal[] = []
+    parent.runQuery = async function* ({ toolUseContext }) {
+      signals.push(toolUseContext.abortController.signal)
+      yield {
+        type: 'attachment',
+        uuid: randomUUID(),
+        attachment: { type: 'structured_output', data: { ok: true } },
+      }
+      return { reason: 'completed' }
+    }
+    const result = await execAgentHook(
+      { type: 'agent', prompt: 'verify', model: parent.options.mainLoopModel },
+      'test hook',
+      'Stop',
+      '{}',
+      parent.abortController.signal,
+      parent,
+      undefined,
+      [],
+    )
+    expect(result.outcome).toBe('success')
+    expect(signals.map(signal => signal.aborted)).toEqual([true])
+    expect(parent.abortController.signal.aborted).toBe(false)
+  })
+})
 
 describe('query with an injected model stream', () => {
   test('withholds truncation until exactly three recovery requests fail', async () => {

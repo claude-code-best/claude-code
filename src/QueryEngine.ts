@@ -174,6 +174,7 @@ export class QueryEngine {
     }
 
     const session = {
+      runQuery: query,
       abortController: this.abortController,
       readFileState: this.readFileState,
       loadedNestedMemoryPaths: this.loadedNestedMemoryPaths,

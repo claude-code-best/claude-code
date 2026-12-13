@@ -16,6 +16,7 @@ import {
   type ToolUseContext,
 } from '../Tool.js'
 import { getTools } from '../tools.js'
+import { query } from '../query.js'
 import { createAbortController } from '../utils/abortController.js'
 import { createFileStateCacheWithSizeLimit } from '../utils/fileStateCache.js'
 import { logError } from '../utils/log.js'
@@ -110,6 +111,7 @@ export async function startMCPServer(
       // Assume MCP servers do not read messages separately from the tool
       // call arguments.
       const toolUseContext: ToolUseContext = {
+        runQuery: query,
         abortController: createAbortController(),
         options: {
           commands: MCP_COMMANDS,

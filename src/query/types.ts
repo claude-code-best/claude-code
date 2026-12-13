@@ -19,6 +19,7 @@ import type { AutoCompactTrackingState } from '../services/compact/autoCompact.j
 import type { PendingCacheEdits } from '../services/compact/microCompact.js'
 import type { StreamingToolExecutor } from '../services/tools/StreamingToolExecutor.js'
 import type { TurnProgress } from '../core/query/turnPolicy.js'
+import type { Terminal } from '../core/query/transitions.js'
 import type { QueryConfig } from './config.js'
 
 export type QueryParams = {
@@ -48,6 +49,9 @@ export type QueryEvent =
   | TombstoneMessage
   | ToolUseSummaryMessage
 export type QueryStep<T> = AsyncGenerator<QueryEvent, T>
+
+/** Session owners supply the runner. Nested agents only know its contract. */
+export type QueryRunner = (params: QueryParams) => QueryStep<Terminal>
 
 export interface TurnState {
   messages: Message[]

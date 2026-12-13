@@ -115,6 +115,7 @@ export function createEngineContext(
   config: QueryEngineConfig,
   session: Pick<
     ProcessUserInputContext,
+    | 'runQuery'
     | 'abortController'
     | 'readFileState'
     | 'loadedNestedMemoryPaths'

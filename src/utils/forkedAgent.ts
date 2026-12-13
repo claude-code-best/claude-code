@@ -13,7 +13,6 @@ import { randomUUID } from 'node:crypto'
 import type { PromptCommand } from '../commands.js'
 import type { QuerySource } from '../constants/querySource.js'
 import type { CanUseToolFn } from '../hooks/useCanUseTool.js'
-import { query } from '../query.js'
 import {
   type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
   logEvent,
@@ -374,6 +373,7 @@ export function createSubagentContext(
         }
 
   return {
+    runQuery: parentContext.runQuery,
     // Preserve the parent Langfuse trace separately so nested side queries
     // like auto_mode can attach to the main agent trace instead of the
     // subagent's own trace.
@@ -564,7 +564,7 @@ export async function runForkedAgent({
 
   // Run the query loop with isolated context (cache-safe params preserved)
   try {
-    for await (const message of query({
+    for await (const message of isolatedToolUseContext.runQuery({
       messages: initialMessages,
       systemPrompt,
       userContext,

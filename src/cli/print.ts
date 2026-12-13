@@ -90,6 +90,7 @@ import { parsePluginIdentifier } from 'src/utils/plugins/pluginIdentifier.js'
 import { validateUuid } from 'src/utils/uuid.js'
 import { fromArray } from 'src/utils/generators.js'
 import { ask } from 'src/QueryEngine.js'
+import { query } from 'src/query.js'
 import type { PermissionPromptTool } from 'src/utils/queryHelpers.js'
 import {
   createFileStateCacheWithSizeLimit,
@@ -4062,6 +4063,7 @@ function runHeadlessStreaming(
                     },
                   }
                 : await buildSideQuestionFallbackParams({
+                    runQuery: query,
                     tools: buildAllTools(getAppState()),
                     commands: currentCommands,
                     mcpClients: [

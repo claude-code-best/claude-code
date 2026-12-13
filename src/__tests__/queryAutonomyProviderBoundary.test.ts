@@ -110,6 +110,7 @@ function createToolUseContext(): any {
   }
 
   return {
+    runQuery: query,
     options: {
       commands: [],
       debug: false,

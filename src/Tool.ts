@@ -10,6 +10,7 @@ import type {
 import type { UUID } from 'node:crypto'
 import type { z } from 'zod/v4'
 import type { Command } from './commands.js'
+import type { QueryRunner } from './query/types.js'
 import type { CanUseToolFn } from './hooks/useCanUseTool.js'
 import type { ThinkingConfig } from './utils/thinking.js'
 
@@ -147,6 +148,8 @@ export type CompactProgressEvent =
   | { type: 'compact_end' }
 
 export type ToolUseContext = {
+  /** Propagate the session's query runner when deriving isolated agent contexts. */
+  runQuery: QueryRunner
   options: {
     commands: Command[]
     debug: boolean

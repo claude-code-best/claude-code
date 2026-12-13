@@ -12,7 +12,6 @@ import {
 import type { QuerySource } from 'src/constants/querySource.js'
 import { getSystemContext, getUserContext } from 'src/context.js'
 import type { CanUseToolFn } from 'src/hooks/useCanUseTool.js'
-import { query } from 'src/query.js'
 import type { QueryEvent } from 'src/query/types.js'
 import { getFeatureValue_CACHED_MAY_BE_STALE } from 'src/services/analytics/growthbook.js'
 import { getDumpPromptsPath } from 'src/services/api/dumpPrompts.js'
@@ -763,7 +762,7 @@ export async function* runAgent({
   }
 
   try {
-    for await (const message of query({
+    for await (const message of agentToolUseContext.runQuery({
       messages: initialMessages,
       systemPrompt: agentSystemPrompt,
       userContext: resolvedUserContext,

@@ -2329,6 +2329,7 @@ export function REPL({
       };
 
       return {
+        runQuery: query,
         abortController,
         options: {
           commands,
