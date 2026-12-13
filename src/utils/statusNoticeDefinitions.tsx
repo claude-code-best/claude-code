@@ -1,10 +1,10 @@
 // biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
 import { Box, Text } from '@anthropic/ink';
-import * as React from 'react';
+import type * as React from 'react';
 import { getLargeMemoryFiles, MAX_MEMORY_CHARACTER_COUNT, type MemoryFileInfo } from './claudemd.js';
 import figures from 'figures';
 import { getCwd } from './cwd.js';
-import { relative } from 'path';
+import { relative } from 'node:path';
 import { formatNumber } from './format.js';
 import type { getGlobalConfig } from './config.js';
 import {

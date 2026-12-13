@@ -1,6 +1,6 @@
-import { execFileSync } from 'child_process'
+import { execFileSync } from 'node:child_process'
 import { diffLines } from 'diff'
-import { constants as fsConstants, type Dirent } from 'fs'
+import { constants as fsConstants, type Dirent } from 'node:fs'
 import {
   copyFile,
   mkdir,
@@ -10,9 +10,9 @@ import {
   rm,
   unlink,
   writeFile,
-} from 'fs/promises'
-import { tmpdir } from 'os'
-import { extname, join } from 'path'
+} from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { extname, join } from 'node:path'
 import type { Command } from '../commands.js'
 import { queryWithModel } from '../services/api/claude.js'
 import {

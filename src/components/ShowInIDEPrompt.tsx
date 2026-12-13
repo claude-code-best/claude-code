@@ -1,5 +1,5 @@
-import { basename, relative } from 'path';
-import React from 'react';
+import { basename, relative } from 'node:path';
+import type React from 'react';
 import { Box, Text, Pane } from '@anthropic/ink';
 import { getCwd } from '../utils/cwd.js';
 import { isSupportedVSCodeTerminal } from '../utils/ide.js';

@@ -1,5 +1,5 @@
-import { resolve as resolvePath } from 'path';
-import * as React from 'react';
+import { resolve as resolvePath } from 'node:path';
+import type * as React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { useRegisterOverlay } from '../context/overlayContext.js';
 import { useTerminalSize } from '../hooks/useTerminalSize.js';

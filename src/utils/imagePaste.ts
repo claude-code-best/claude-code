@@ -1,8 +1,8 @@
 import { feature } from 'bun:bundle'
-import { randomBytes } from 'crypto'
+import { randomBytes } from 'node:crypto'
 import { execa } from 'execa'
-import { tmpdir } from 'os'
-import { basename, extname, isAbsolute, join } from 'path'
+import { tmpdir } from 'node:os'
+import { basename, extname, isAbsolute, join } from 'node:path'
 import {
   IMAGE_MAX_HEIGHT,
   IMAGE_MAX_WIDTH,

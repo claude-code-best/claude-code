@@ -1,5 +1,5 @@
 import figures from 'figures';
-import * as React from 'react';
+import type * as React from 'react';
 import { Box, Text, type TextProps } from '@anthropic/ink';
 import { useAppState } from '../../state/AppState.js';
 import { getRunningTeammatesSorted } from '../../tasks/InProcessTeammateTask/InProcessTeammateTask.js';

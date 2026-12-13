@@ -18,7 +18,7 @@
 
 import type { ServerCapabilities } from '@modelcontextprotocol/sdk/types.js'
 import { getAllowedChannels } from '../../bootstrap/state.js'
-import { getSubscriptionType } from '../../utils/auth.js'
+import type { getSubscriptionType } from '../../utils/auth.js'
 import { parsePluginIdentifier } from '../../utils/plugins/pluginIdentifier.js'
 import {
   type ChannelAllowlistEntry,

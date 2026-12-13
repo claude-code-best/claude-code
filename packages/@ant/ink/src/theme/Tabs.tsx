@@ -1,4 +1,5 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import type React from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { useIsInsideModal, useModalScrollRef } from './modalContext.js';
 import { useTerminalSize } from '../hooks/useTerminalSize.js';
 import ScrollBox from '../components/ScrollBox.js';

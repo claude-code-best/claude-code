@@ -1,4 +1,4 @@
-import * as React from 'react';
+import type * as React from 'react';
 import { RemoteEnvironmentDialog } from '../../components/RemoteEnvironmentDialog.js';
 import type { LocalJSXCommandOnDone } from '../../types/command.js';
 

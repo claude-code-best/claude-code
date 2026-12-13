@@ -1,11 +1,11 @@
 import { feature } from 'bun:bundle'
-import type { WriteFileOptions } from 'fs'
+import type { WriteFileOptions } from 'node:fs'
 import {
   closeSync,
   writeFileSync as fsWriteFileSync,
   fsyncSync,
   openSync,
-} from 'fs'
+} from 'node:fs'
 import lodashCloneDeep from 'lodash-es/cloneDeep.js'
 import { addSlowOperation } from '../bootstrap/state.js'
 import { logForDebugging } from './debug.js'

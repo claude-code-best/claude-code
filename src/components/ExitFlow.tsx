@@ -1,5 +1,5 @@
 import sample from 'lodash-es/sample.js';
-import React from 'react';
+import type React from 'react';
 import { gracefulShutdown } from '../utils/gracefulShutdown.js';
 import { WorktreeExitDialog } from './WorktreeExitDialog.js';
 

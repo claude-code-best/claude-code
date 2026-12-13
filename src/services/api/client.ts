@@ -1,5 +1,5 @@
 import Anthropic, { type ClientOptions } from '@anthropic-ai/sdk'
-import { randomUUID } from 'crypto'
+import { randomUUID } from 'node:crypto'
 import {
   checkAndRefreshOAuthTokenIfNeeded,
   getAnthropicApiKey,

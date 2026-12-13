@@ -1,6 +1,6 @@
-import { type ChildProcess } from 'child_process';
-import { resolve } from 'path';
-import * as React from 'react';
+import type { ChildProcess } from 'node:child_process';
+import { resolve } from 'node:path';
+import type * as React from 'react';
 import { useEffect, useState } from 'react';
 import { getBridgeDisabledReason } from '../../bridge/bridgeEnabled.js';
 import { getBridgeAccessToken } from '../../bridge/bridgeConfig.js';

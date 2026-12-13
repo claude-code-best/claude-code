@@ -62,7 +62,7 @@ import type { Options } from '../queryTypes.js'
 import { ProviderContent } from '../providerContent.js'
 import { toolToAPISchema } from '../../../utils/api.js'
 import { buildProviderTools } from '../providerTools.js'
-import { randomUUID } from 'crypto'
+import { randomUUID } from 'node:crypto'
 import {
   createAssistantAPIErrorMessage,
   createUserMessage,

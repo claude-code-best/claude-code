@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { Box } from '@anthropic/ink';
 import { BashTool } from '@claude-code-best/builtin-tools/tools/BashTool/BashTool.js';
 import type { ShellProgress } from '../types/tools.js';

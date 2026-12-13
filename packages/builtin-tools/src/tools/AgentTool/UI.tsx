@@ -1,6 +1,6 @@
 import type { ToolResultBlockParam, ToolUseBlockParam } from '@anthropic-ai/sdk/resources/index.mjs';
 import { isAgentMessage, progressBlocks, progressTokens } from '../shared/toolProgress.js';
-import * as React from 'react';
+import type * as React from 'react';
 import { ConfigurableShortcutHint } from 'src/components/ConfigurableShortcutHint.js';
 import { CtrlOToExpand, SubAgentProvider } from 'src/components/CtrlOToExpand.js';
 import { Byline, KeyboardShortcutHint } from '@anthropic/ink';
@@ -29,7 +29,7 @@ import type { outputSchema, Progress, RemoteLaunchedOutput } from './AgentTool.j
 import { inputSchema } from './AgentTool.js';
 import { getAgentColor } from './agentColorManager.js';
 import { GENERAL_PURPOSE_AGENT } from './built-in/generalPurposeAgent.js';
-import { BetaUsage } from '@anthropic-ai/sdk/resources/beta.mjs';
+import type { BetaUsage } from '@anthropic-ai/sdk/resources/beta.mjs';
 
 const MAX_PROGRESS_MESSAGES_TO_SHOW = 3;
 

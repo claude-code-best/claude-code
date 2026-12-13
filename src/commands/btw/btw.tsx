@@ -1,4 +1,4 @@
-import * as React from 'react';
+import type * as React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { useInterval } from 'usehooks-ts';
 import type { CommandResultDisplay } from '../../commands.js';

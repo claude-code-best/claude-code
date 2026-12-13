@@ -1,4 +1,4 @@
-import { randomUUID } from 'crypto'
+import { randomUUID } from 'node:crypto'
 import { getInitialSettings } from './settings/settings.js'
 import type { Message } from '../types/message.js'
 

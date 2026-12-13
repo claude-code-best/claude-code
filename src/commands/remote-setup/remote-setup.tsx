@@ -1,5 +1,5 @@
 import { execa } from 'execa';
-import * as React from 'react';
+import type * as React from 'react';
 import { useEffect, useState } from 'react';
 import { Select } from '../../components/CustomSelect/index.js';
 import { Box, Dialog, LoadingState, Text } from '@anthropic/ink';

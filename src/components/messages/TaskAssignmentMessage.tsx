@@ -1,4 +1,4 @@
-import * as React from 'react';
+import type * as React from 'react';
 import { Box, Text } from '@anthropic/ink';
 import { isTaskAssignment, type TaskAssignmentMessage } from '../../utils/teammateMailbox.js';
 

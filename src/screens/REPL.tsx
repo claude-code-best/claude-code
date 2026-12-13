@@ -7,7 +7,7 @@ import { AnimatedTerminalTitle } from './repl/AnimatedTerminalTitle.js';
 import { TranscriptModeFooter, TranscriptSearchBar } from './repl/TranscriptControls.js';
 import { encodeRemoteInput } from './repl/remoteInput.js';
 import { resumeFromLog } from './repl/sessionResume.js';
-import { spawnSync } from 'child_process';
+import { spawnSync } from 'node:child_process';
 import {
   snapshotOutputTokensForTurn,
   getCurrentTurnTokenBudget,
@@ -253,7 +253,7 @@ import { useTasksV2WithCollapseEffect } from '../hooks/useTasksV2.js';
 import { maybeMarkProjectOnboardingComplete } from '../projectOnboardingState.js';
 import type { MCPServerConnection } from '../services/mcp/types.js';
 import type { ScopedMcpServerConfig } from '../services/mcp/types.js';
-import { randomUUID, type UUID } from 'crypto';
+import { randomUUID, type UUID } from 'node:crypto';
 import { type IDESelection, useIdeSelection } from '../hooks/useIdeSelection.js';
 import { getTools, assembleToolPool } from '../tools.js';
 import type { AgentDefinition } from '@claude-code-best/builtin-tools/tools/AgentTool/loadAgentsDir.js';

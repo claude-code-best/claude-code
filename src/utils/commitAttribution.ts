@@ -1,6 +1,6 @@
-import { createHash, randomUUID, type UUID } from 'crypto'
-import { stat } from 'fs/promises'
-import { isAbsolute, join, relative, sep } from 'path'
+import { createHash, randomUUID, type UUID } from 'node:crypto'
+import { stat } from 'node:fs/promises'
+import { isAbsolute, join, relative, sep } from 'node:path'
 import { getOriginalCwd, getSessionId } from '../bootstrap/state.js'
 import type {
   AttributionSnapshotMessage,

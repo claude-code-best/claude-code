@@ -1,4 +1,4 @@
-import * as React from 'react';
+import type * as React from 'react';
 import { Box, Text, KeyboardShortcutHint } from '@anthropic/ink';
 import { toInkColor } from '../utils/ink.js';
 import { useAppState } from '../state/AppState.js';

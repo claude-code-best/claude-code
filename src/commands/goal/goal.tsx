@@ -14,7 +14,7 @@
  * `/goal <objective>`  -> set a new goal; if one is already active and not
  *                         complete, a confirmation dialog appears first.
  */
-import * as React from 'react';
+import type * as React from 'react';
 
 import type { LocalJSXCommandContext } from 'src/commands.js';
 import {

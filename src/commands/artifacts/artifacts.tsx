@@ -1,4 +1,4 @@
-import * as React from 'react';
+import type * as React from 'react';
 import type { LocalJSXCommandOnDone } from 'src/types/command.js';
 import type { ToolUseContext } from 'src/Tool.js';
 import { ArtifactsMenu } from './ArtifactsMenu.js';

@@ -1,7 +1,7 @@
 import figures from 'figures';
-import type { Dirent } from 'fs';
-import * as fs from 'fs/promises';
-import * as path from 'path';
+import type { Dirent } from 'node:fs';
+import * as fs from 'node:fs/promises';
+import * as path from 'node:path';
 import * as React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ConfigurableShortcutHint } from '../../components/ConfigurableShortcutHint.js';

@@ -1,5 +1,5 @@
 import type { StructuredPatchHunk } from 'diff';
-import * as React from 'react';
+import type * as React from 'react';
 import { memo } from 'react';
 import { useSettings } from '../hooks/useSettings.js';
 import { Box, NoSelect, RawAnsi, useTheme } from '@anthropic/ink';

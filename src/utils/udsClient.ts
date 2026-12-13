@@ -7,9 +7,9 @@
  * its socket accepts a ping/pong round-trip.
  */
 
-import { createConnection, type Socket } from 'net'
-import { readdir, readFile } from 'fs/promises'
-import { join } from 'path'
+import { createConnection, type Socket } from 'node:net'
+import { readdir, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { getClaudeConfigHomeDir } from './envUtils.js'
 import { logForDebugging } from './debug.js'
 import { errorMessage, isFsInaccessible } from './errors.js'

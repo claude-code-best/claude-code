@@ -1,5 +1,5 @@
 import type { BetaRawMessageStreamEvent } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
-import { randomUUID } from 'crypto'
+import { randomUUID } from 'node:crypto'
 import type { GeminiPart, GeminiStreamChunk } from './types.js'
 
 export async function* adaptGeminiStreamToAnthropic(

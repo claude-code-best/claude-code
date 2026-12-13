@@ -1,7 +1,7 @@
 // Core message types for the model provider package.
 // Moved from src/types/message.ts to decouple the API layer from the main project.
 
-import type { UUID } from 'crypto'
+import type { UUID } from 'node:crypto'
 import type {
   ContentBlockParam,
   ContentBlock,

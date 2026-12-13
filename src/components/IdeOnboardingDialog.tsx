@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { envDynamic } from 'src/utils/envDynamic.js';
 import { Box, Text } from '@anthropic/ink';
 import { useKeybindings } from '../keybindings/useKeybinding.js';

@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 import { useTimeout } from '../hooks/useTimeout.js';
 import { Box, Text } from '@anthropic/ink';
 import { Spinner } from '../components/Spinner.js';

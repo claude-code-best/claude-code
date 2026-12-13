@@ -5,7 +5,7 @@
  * Used by the Teams UI in the footer to show team status.
  */
 
-import { type BackendType } from './swarm/backends/types.js'
+import type { BackendType } from './swarm/backends/types.js'
 import { readTeamFile } from './swarm/teamHelpers.js'
 
 export type TeamSummary = {

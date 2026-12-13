@@ -1,5 +1,6 @@
-import { join } from 'path';
-import React, { useCallback, useState } from 'react';
+import { join } from 'node:path';
+import type React from 'react';
+import { useCallback, useState } from 'react';
 import type { ExitState } from '../hooks/useExitOnCtrlCDWithKeybindings.js';
 import { useTerminalSize } from '../hooks/useTerminalSize.js';
 import { setClipboard, Box, Text, Byline, Dialog, KeyboardShortcutHint } from '@anthropic/ink';

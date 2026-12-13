@@ -6,7 +6,7 @@
  * internal theme components.
  */
 
-import React from 'react';
+import type React from 'react';
 import { KeyboardShortcutHint } from './KeyboardShortcutHint.js';
 
 type Props = {

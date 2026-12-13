@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { useIsInsideModal } from './modalContext.js';
 import { Box } from '../index.js';
 import type { Theme } from './theme-types.js';

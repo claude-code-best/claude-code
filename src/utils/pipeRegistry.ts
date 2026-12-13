@@ -8,9 +8,9 @@
  * File locking prevents race conditions when multiple instances start
  * simultaneously.
  */
-import { readFile, writeFile, unlink, mkdir, stat } from 'fs/promises'
-import { join } from 'path'
-import { createHash } from 'crypto'
+import { readFile, writeFile, unlink, mkdir, stat } from 'node:fs/promises'
+import { join } from 'node:path'
+import { createHash } from 'node:crypto'
 import { isPipeAlive, getPipesDir } from './pipeTransport.js'
 import type { TcpEndpoint } from './pipeTransport.js'
 import { getErrnoCode } from './errors.js'
@@ -77,7 +77,7 @@ export async function getMachineId(): Promise<string> {
     // Windows: HKLM\SOFTWARE\Microsoft\Cryptography\MachineGuid (async)
     try {
       const { execFile } =
-        require('child_process') as typeof import('child_process')
+        require('node:child_process') as typeof import('child_process')
       raw = await new Promise<string>((resolve, reject) => {
         execFile(
           'reg',
@@ -111,7 +111,7 @@ export async function getMachineId(): Promise<string> {
     // macOS: IOPlatformSerialNumber (async)
     try {
       const { execFile } =
-        require('child_process') as typeof import('child_process')
+        require('node:child_process') as typeof import('child_process')
       raw = await new Promise<string>((resolve, reject) => {
         execFile(
           'bash',
@@ -137,7 +137,7 @@ export async function getMachineId(): Promise<string> {
 }
 
 function generateFallbackId(): string {
-  const os = require('os') as typeof import('os')
+  const os = require('node:os') as typeof import('os')
   const nets = os.networkInterfaces()
   const macs: string[] = []
   for (const name of Object.keys(nets)) {
@@ -153,7 +153,7 @@ function generateFallbackId(): string {
 }
 
 export function getMacAddress(): string {
-  const os = require('os') as typeof import('os')
+  const os = require('node:os') as typeof import('os')
   const nets = os.networkInterfaces()
   for (const name of Object.keys(nets)) {
     for (const net of nets[name] ?? []) {

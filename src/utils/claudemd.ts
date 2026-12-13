@@ -37,7 +37,7 @@ import {
   join,
   parse,
   relative,
-} from 'path'
+} from 'node:path'
 import picomatch from 'picomatch'
 import { logEvent } from 'src/services/analytics/index.js'
 import {

@@ -1,6 +1,6 @@
-import { homedir } from 'os';
-import { relative } from 'path';
-import React from 'react';
+import { homedir } from 'node:os';
+import { relative } from 'node:path';
+import type React from 'react';
 import { Box, Text } from '@anthropic/ink';
 import { getCwd } from '../../utils/cwd.js';
 

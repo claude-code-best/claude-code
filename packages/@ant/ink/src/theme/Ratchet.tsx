@@ -1,4 +1,5 @@
-import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import type React from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useTerminalSize } from '../hooks/useTerminalSize.js';
 import { useTerminalViewport } from '../hooks/use-terminal-viewport.js';
 import { Box, type DOMElement, measureElement } from '../index.js';

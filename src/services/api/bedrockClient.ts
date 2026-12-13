@@ -27,7 +27,9 @@ type BuildRequestArg = Parameters<AnthropicBedrock['buildRequest']>[0]
 type BuildRequestRet = Awaited<ReturnType<AnthropicBedrock['buildRequest']>>
 
 export class BedrockClient extends AnthropicBedrock {
-  override async buildRequest(options: BuildRequestArg): Promise<BuildRequestRet> {
+  override async buildRequest(
+    options: BuildRequestArg,
+  ): Promise<BuildRequestRet> {
     const req = await super.buildRequest(options)
 
     const inner = (

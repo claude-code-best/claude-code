@@ -8,7 +8,7 @@
  * Performance: ~1-5ms per call vs ~200-500ms per PowerShell spawn.
  */
 
-import * as path from 'path'
+import * as path from 'node:path'
 
 interface BridgeRequest {
   id: number

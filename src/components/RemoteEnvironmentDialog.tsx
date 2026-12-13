@@ -1,6 +1,6 @@
 import chalk from 'chalk';
 import figures from 'figures';
-import * as React from 'react';
+import type * as React from 'react';
 import { useEffect, useState } from 'react';
 import { Text } from '@anthropic/ink';
 import { useKeybinding } from '../keybindings/useKeybinding.js';

@@ -2,12 +2,12 @@
 import { Box, Link, Text, type TextProps } from '@anthropic/ink';
 import { FilePathLink } from '../FilePathLink.js';
 import { feature } from 'bun:bundle';
-import * as React from 'react';
+import type * as React from 'react';
 import { useState } from 'react';
 import sample from 'lodash-es/sample.js';
 import { BLACK_CIRCLE, REFERENCE_MARK, TEARDROP_ASTERISK } from '../../constants/figures.js';
 import figures from 'figures';
-import { basename } from 'path';
+import { basename } from 'node:path';
 import { MessageResponse } from '../MessageResponse.js';
 
 import { openPath } from '../../utils/browser.js';

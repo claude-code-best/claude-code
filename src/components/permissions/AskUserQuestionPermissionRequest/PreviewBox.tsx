@@ -1,4 +1,5 @@
-import React, { Suspense, use, useMemo } from 'react';
+import type React from 'react';
+import { Suspense, use, useMemo } from 'react';
 import { useSettings } from '../../../hooks/useSettings.js';
 import { useTerminalSize } from '../../../hooks/useTerminalSize.js';
 import { Ansi, Box, Text, stringWidth, useTheme } from '@anthropic/ink';

@@ -12,9 +12,9 @@
  *   bun scripts/check-bundle-integrity.ts ./dist    # 指定目录
  */
 
-import { readdir, readFile } from 'fs/promises'
-import { join, resolve, dirname, relative, posix } from 'path'
-import { fileURLToPath } from 'url'
+import { readdir, readFile } from 'node:fs/promises'
+import { join, resolve, dirname, relative, posix } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 // ─── 从 package.json 读取 dependencies 作为白名单 ────────────────
 const __dirname = dirname(fileURLToPath(import.meta.url))

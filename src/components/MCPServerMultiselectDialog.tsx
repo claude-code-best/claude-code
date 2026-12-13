@@ -1,5 +1,6 @@
 import partition from 'lodash-es/partition.js';
-import React, { useCallback } from 'react';
+import type React from 'react';
+import { useCallback } from 'react';
 import { logEvent } from 'src/services/analytics/index.js';
 import { Box, Text } from '@anthropic/ink';
 import { getSettings_DEPRECATED, updateSettingsForSource } from '../utils/settings/settings.js';

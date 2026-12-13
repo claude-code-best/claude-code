@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import type { StatsStore } from './context/stats.js';
 import type { Root } from '@anthropic/ink';
 import type { Props as REPLProps } from './screens/REPL.js';

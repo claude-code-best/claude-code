@@ -1,7 +1,7 @@
 import type { ContentBlockParam, TextBlockParam } from '@anthropic-ai/sdk/resources/index.mjs';
-import { randomUUID, type UUID } from 'crypto';
+import { randomUUID, type UUID } from 'node:crypto';
 import figures from 'figures';
-import * as React from 'react';
+import type * as React from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
@@ -34,7 +34,7 @@ function isTextBlock(block: ContentBlockParam): block is TextBlockParam {
   return block.type === 'text';
 }
 
-import * as path from 'path';
+import * as path from 'node:path';
 import { useTerminalSize } from 'src/hooks/useTerminalSize.js';
 import type { FileEditOutput } from '@claude-code-best/builtin-tools/tools/FileEditTool/types.js';
 import type { Output as FileWriteToolOutput } from '@claude-code-best/builtin-tools/tools/FileWriteTool/FileWriteTool.js';

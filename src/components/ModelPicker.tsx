@@ -1,5 +1,5 @@
 import capitalize from 'lodash-es/capitalize.js';
-import * as React from 'react';
+import type * as React from 'react';
 import { useCallback, useMemo, useState } from 'react';
 import { has1mContext } from '../utils/context.js';
 import { useExitOnCtrlCDWithKeybindings } from 'src/hooks/useExitOnCtrlCDWithKeybindings.js';

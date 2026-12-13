@@ -1,4 +1,4 @@
-import * as React from 'react';
+import type * as React from 'react';
 import { useEffect, useRef } from 'react';
 import { KeyboardShortcutHint } from '@anthropic/ink';
 import { Box, Text } from '@anthropic/ink';

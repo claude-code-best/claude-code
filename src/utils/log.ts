@@ -1,8 +1,8 @@
 import { feature } from 'bun:bundle'
 import type { BetaMessageStreamParams } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
-import { readdir, readFile, stat } from 'fs/promises'
+import { readdir, readFile, stat } from 'node:fs/promises'
 import memoize from 'lodash-es/memoize.js'
-import { join } from 'path'
+import { join } from 'node:path'
 import type { QuerySource } from 'src/constants/querySource.js'
 import {
   setLastAPIRequest,

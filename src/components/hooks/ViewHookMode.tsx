@@ -4,7 +4,7 @@
  * The /hooks menu is read-only; this view replaces the former delete-hook
  * confirmation screen and directs users to settings.json or Claude for edits.
  */
-import * as React from 'react';
+import type * as React from 'react';
 import { Box, Text } from '@anthropic/ink';
 import { hookSourceDescriptionDisplayString, type IndividualHookConfig } from '../../utils/hooks/hooksSettings.js';
 import { Dialog } from '@anthropic/ink';

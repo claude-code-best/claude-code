@@ -1,5 +1,5 @@
 import sample from 'lodash-es/sample.js';
-import * as React from 'react';
+import type * as React from 'react';
 import { useMemo } from 'react';
 import { Box, Text } from '@anthropic/ink';
 import { extractTag } from '../../utils/messages.js';

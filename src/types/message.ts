@@ -55,7 +55,7 @@ import type {
   CollapsibleMessage,
   UserMessage,
 } from '@ant/model-provider'
-import type { UUID } from 'crypto'
+import type { UUID } from 'node:crypto'
 import type { StopHookInfo } from '@ant/model-provider'
 
 export type RenderableMessage =

@@ -3,7 +3,7 @@ import {
   restoreModulesAfterFile,
   snapshotModule,
 } from '../../../tests/mocks/restoreModules'
-import * as __realNet from 'net'
+import * as __realNet from 'node:net'
 
 // Controlled fake socket so connectTcp()'s timeout race can be tested
 // deterministically. Spread pattern (see lanBeacon.test.ts): other modules
@@ -23,7 +23,7 @@ const __restoreNodeNet = snapshotModule('node:net', netSnapshot)
 
 mock.module('net', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const real = require('net') as Record<string, unknown>
+  const real = require('node:net') as Record<string, unknown>
   return {
     ...real,
     default: real,

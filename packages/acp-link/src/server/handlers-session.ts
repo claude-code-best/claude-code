@@ -1,4 +1,4 @@
-import * as acp from '@agentclientprotocol/sdk'
+import type * as acp from '@agentclientprotocol/sdk'
 import type { WSContext } from 'hono/ws'
 import { cancelPendingPermissions } from './acp-client.js'
 import { send, sendJsonRpcError } from './client-send.js'

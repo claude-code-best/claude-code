@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { type ExitState, useExitOnCtrlCDWithKeybindings } from '../hooks/useExitOnCtrlCD.js';
 import { Box, Text } from '../index.js';
 import { useKeybinding } from '../keybindings/useKeybinding.js';

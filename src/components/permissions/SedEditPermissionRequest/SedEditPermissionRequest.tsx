@@ -1,5 +1,6 @@
-import { basename, relative } from 'path';
-import React, { Suspense, use, useMemo } from 'react';
+import { basename, relative } from 'node:path';
+import type React from 'react';
+import { Suspense, use, useMemo } from 'react';
 import { FileEditToolDiff } from 'src/components/FileEditToolDiff.js';
 import { getCwd } from 'src/utils/cwd.js';
 import { isENOENT } from 'src/utils/errors.js';

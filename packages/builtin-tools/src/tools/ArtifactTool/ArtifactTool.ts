@@ -1,4 +1,4 @@
-import { stat, readFile } from 'fs/promises'
+import { stat, readFile } from 'node:fs/promises'
 import { z } from 'zod/v4'
 import type { ToolResultBlockParam } from 'src/Tool.js'
 import { buildTool } from 'src/Tool.js'

@@ -7,7 +7,7 @@
  */
 
 import { describe, test, expect } from 'bun:test'
-import { resolve, relative } from 'path'
+import { resolve, relative } from 'node:path'
 
 const PROJECT_ROOT = resolve(__dirname, '..', '..', '..')
 const RUNNER_ABS = resolve(__dirname, '..', 'promptEngineeringAudit.runner.ts')

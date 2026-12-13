@@ -1,5 +1,5 @@
 import figures from 'figures';
-import React from 'react';
+import type React from 'react';
 import { Markdown } from 'src/components/Markdown.js';
 import { BLACK_CIRCLE } from 'src/constants/figures.js';
 import { Box, Text } from '@anthropic/ink';

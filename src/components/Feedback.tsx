@@ -1,6 +1,6 @@
 import axios from 'axios';
-import { readFile, stat } from 'fs/promises';
-import * as React from 'react';
+import { readFile, stat } from 'node:fs/promises';
+import type * as React from 'react';
 import { useCallback, useEffect, useState } from 'react';
 import { getLastAPIRequest } from 'src/bootstrap/state.js';
 import { logEventTo1P } from 'src/services/analytics/firstPartyEventLogger.js';

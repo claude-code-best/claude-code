@@ -1,4 +1,4 @@
-import * as React from 'react';
+import type * as React from 'react';
 import { useTerminalSize } from '../../../hooks/useTerminalSize.js';
 import { useTheme } from '@anthropic/ink';
 import { filterToolProgressMessages, type Tool, type Tools } from '../../../Tool.js';

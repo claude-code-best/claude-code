@@ -1,6 +1,7 @@
 import { feature } from 'bun:bundle';
-import { basename } from 'path';
-import React, { useRef } from 'react';
+import { basename } from 'node:path';
+import type React from 'react';
+import { useRef } from 'react';
 import { useMinDisplayTime } from '../../hooks/useMinDisplayTime.js';
 import { Ansi, Box, Text, useTheme } from '@anthropic/ink';
 import { findToolByName, type Tools } from '../../Tool.js';

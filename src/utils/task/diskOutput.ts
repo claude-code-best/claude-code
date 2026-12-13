@@ -1,4 +1,4 @@
-import { constants as fsConstants } from 'fs'
+import { constants as fsConstants } from 'node:fs'
 import {
   type FileHandle,
   mkdir,
@@ -6,8 +6,8 @@ import {
   stat,
   symlink,
   unlink,
-} from 'fs/promises'
-import { join } from 'path'
+} from 'node:fs/promises'
+import { join } from 'node:path'
 import { getSessionId } from '../../bootstrap/state.js'
 import { getErrnoCode } from '../errors.js'
 import { readFileRange, tailFile } from '../fsOperations.js'

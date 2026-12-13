@@ -5,7 +5,7 @@
  * 这里提供的是类型化的 stub，用于覆盖代码库中引用到的所有相关类型。
  */
 
-import type { UUID } from 'crypto'
+import type { UUID } from 'node:crypto'
 import type { MessageContent } from '../../types/message.js'
 import type { BetaUsage } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
 

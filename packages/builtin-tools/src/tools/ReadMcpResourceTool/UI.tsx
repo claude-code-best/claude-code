@@ -1,4 +1,4 @@
-import * as React from 'react';
+import type * as React from 'react';
 import type { z } from 'zod/v4';
 import { MessageResponse } from 'src/components/MessageResponse.js';
 import { OutputLine } from 'src/components/shell/OutputLine.js';

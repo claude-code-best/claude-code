@@ -1,12 +1,12 @@
 import type { BetaMessage } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
-import { randomUUID } from 'crypto'
+import { randomUUID } from 'node:crypto'
 import type {
   AssistantMessage,
   Message,
   StreamEvent,
   SystemAPIErrorMessage,
 } from '../../../types/message.js'
-import { type Tools } from '../../../Tool.js'
+import type { Tools } from '../../../Tool.js'
 import { logForDebugging } from '../../../utils/debug.js'
 import {
   createAssistantAPIErrorMessage,
