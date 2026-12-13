@@ -17,16 +17,10 @@ import {
 } from '../bootstrap/state.js';
 import { parseTokenBudget } from '../utils/tokenBudget.js';
 import { count } from '../utils/array.js';
-import { join } from 'path';
-import { tmpdir } from 'os';
-// eslint-disable-next-line custom-rules/prefer-use-keybindings -- / n N Esc [ v are bare letters in transcript modal context, same class as g/G/j/k in ScrollKeybindingHandler
-import { useInput } from '@anthropic/ink';
 import { useTerminalSize } from '../hooks/useTerminalSize.js';
-import { useSearchHighlight } from '@anthropic/ink';
-import type { JumpHandle } from '../components/VirtualMessageList.js';
-import { renderMessagesToPlainText } from '../utils/exportRenderer.js';
-import { openFileInExternalEditor } from '../utils/editor.js';
-import { writeFile } from 'fs/promises';
+import { type Screen, useTranscriptPager } from './repl/useTranscriptPager.js';
+import { projectForkPrompt } from './repl/agentTranscript.js';
+import { stopHookStatus } from './repl/stopHookStatus.js';
 import { type TabStatusKind, Box, Text, useStdin, useTheme, useTerminalFocus, useTabStatus } from '@anthropic/ink';
 import { CostThresholdDialog } from '../components/CostThresholdDialog.js';
 import { IdleReturnDialog } from '../components/IdleReturnDialog.js';
@@ -228,13 +222,7 @@ import {
   formatCommandInputTags,
 } from '../utils/messages.js';
 import { generateSessionTitle } from '../utils/sessionTitle.js';
-import {
-  BASH_INPUT_TAG,
-  COMMAND_MESSAGE_TAG,
-  COMMAND_NAME_TAG,
-  FORK_BOILERPLATE_TAG,
-  LOCAL_COMMAND_STDOUT_TAG,
-} from '../constants/xml.js';
+import { BASH_INPUT_TAG, COMMAND_MESSAGE_TAG, COMMAND_NAME_TAG, LOCAL_COMMAND_STDOUT_TAG } from '../constants/xml.js';
 import { FORK_SUBAGENT_TYPE } from '@claude-code-best/builtin-tools/tools/AgentTool/forkSubagent.js';
 import { escapeXml } from '../utils/xml.js';
 import type { ThinkingConfig } from '../utils/thinking.js';
@@ -246,7 +234,6 @@ import { queryCheckpoint, logQueryProfileReport } from '../utils/queryProfiler.j
 import type {
   Message as MessageType,
   UserMessage,
-  ProgressMessage,
   HookResultMessage,
   PartialCompactDirection,
 } from '../types/message.js';
@@ -443,7 +430,6 @@ import {
   getAutoRunCommand,
   type AutoRunIssueReason,
 } from '../utils/autoRunIssue.js';
-import type { HookProgress } from '../types/hooks.js';
 import { TungstenLiveMonitor } from '@claude-code-best/builtin-tools/tools/TungstenTool/TungstenLiveMonitor.js';
 // WebBrowserPanel removed — browser-lite returns results inline via tool_result.
 // For full browser interaction use Claude-in-Chrome MCP tools.
@@ -533,22 +519,7 @@ export type Props = {
   thinkingConfig: ThinkingConfig;
 };
 
-export type Screen = 'prompt' | 'transcript';
-
-// Boilerplate carrier lives in a mixed user message ([tool_result..., text])
-// that AgentTool/forkSubagent.buildForkedMessages emits as the fork child's
-// first user turn. The text block wraps <FORK_BOILERPLATE_TAG>...</..> + the
-// user prompt; tool_result siblings keep the parent's tool calls closed.
-const FORK_BOILERPLATE_OPEN_TAG = `<${FORK_BOILERPLATE_TAG}>`;
-
-function isForkBoilerplateTextBlock(block: { type: string; text?: string }): boolean {
-  return block.type === 'text' && typeof block.text === 'string' && block.text.includes(FORK_BOILERPLATE_OPEN_TAG);
-}
-
-function isForkBoilerplateMessage(message: MessageType): boolean {
-  if (message.type !== 'user' || !Array.isArray(message.message?.content)) return false;
-  return message.message.content.some(isForkBoilerplateTextBlock);
-}
+export type { Screen } from './repl/useTranscriptPager.js';
 
 export function REPL({
   commands: initialCommands,
@@ -705,22 +676,6 @@ export function REPL({
   );
 
   const [screen, setScreen] = useState<Screen>('prompt');
-  const [showAllInTranscript, setShowAllInTranscript] = useState(false);
-  // [ forces the dump-to-scrollback path inside transcript mode. Separate
-  // from CLAUDE_CODE_NO_FLICKER=0 (which is process-lifetime) — this is
-  // ephemeral, reset on transcript exit. Diagnostic escape hatch so
-  // terminal/tmux native cmd-F can search the full flat render.
-  const [dumpMode, setDumpMode] = useState(false);
-  // v-for-editor render progress. Inline in the footer — notifications
-  // render inside PromptInput which isn't mounted in transcript.
-  const [editorStatus, setEditorStatus] = useState('');
-  // Incremented on transcript exit. Async v-render captures this at start;
-  // each status write no-ops if stale (user left transcript mid-render —
-  // the stable setState would otherwise stamp a ghost toast into the next
-  // session). Also clears any pending 4s auto-clear.
-  const editorGenRef = useRef(0);
-  const editorTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const editorRenderingRef = useRef(false);
   const { addNotification, removeNotification } = useNotifications();
 
   // eslint-disable-next-line prefer-const
@@ -1347,11 +1302,6 @@ export function REPL({
     );
   }
 
-  // Frozen state for transcript mode - stores lengths instead of cloning arrays for memory efficiency
-  const [frozenTranscriptState, setFrozenTranscriptState] = useState<{
-    messagesLength: number;
-    streamingToolUsesLength: number;
-  } | null>(null);
   // Initialize input with any early input that was captured before REPL was ready.
   // Using lazy initialization ensures cursor offset is set correctly in PromptInput.
   const [inputValue, setInputValueRaw] = useState(() => consumeEarlyInput());
@@ -4579,269 +4529,42 @@ export function REPL({
     };
   }, [internal_eventEmitter]);
 
-  // Derive stop hook spinner suffix from messages state
-  const stopHookSpinnerSuffix = useMemo(() => {
-    if (!isLoading) return null;
-
-    // Find stop hook progress messages
-    const progressMsgs = messages.filter((m): m is ProgressMessage<HookProgress> => {
-      if (m.type !== 'progress') return false;
-      const data = m.data as Record<string, unknown>;
-      return data.type === 'hook_progress' && (data.hookEvent === 'Stop' || data.hookEvent === 'SubagentStop');
-    });
-    if (progressMsgs.length === 0) return null;
-
-    // Get the most recent stop hook execution
-    const currentToolUseID = progressMsgs.at(-1)?.toolUseID;
-    if (!currentToolUseID) return null;
-
-    // Check if there's already a summary message for this execution (hooks completed)
-    const hasSummaryForCurrentExecution = messages.some(
-      m => m.type === 'system' && m.subtype === 'stop_hook_summary' && m.toolUseID === currentToolUseID,
-    );
-    if (hasSummaryForCurrentExecution) return null;
-
-    const currentHooks = progressMsgs.filter(p => p.toolUseID === currentToolUseID);
-    const total = currentHooks.length;
-
-    // Count completed hooks
-    const completedCount = count(messages, m => {
-      if (m.type !== 'attachment') return false;
-      const attachment = m.attachment!;
-      return (
-        'hookEvent' in attachment &&
-        (attachment.hookEvent === 'Stop' || attachment.hookEvent === 'SubagentStop') &&
-        'toolUseID' in attachment &&
-        attachment.toolUseID === currentToolUseID
-      );
-    });
-
-    // Check if any hook has a custom status message
-    const customMessage = currentHooks.find(p => p.data.statusMessage)?.data.statusMessage;
-
-    if (customMessage) {
-      // Use custom message with progress counter if multiple hooks
-      return total === 1 ? `${customMessage}…` : `${customMessage}… ${completedCount}/${total}`;
-    }
-
-    // Fall back to default behavior
-    const hookType = currentHooks[0]?.data.hookEvent === 'SubagentStop' ? 'subagent stop' : 'stop';
-
-    if (process.env.USER_TYPE === 'ant') {
-      const cmd = currentHooks[completedCount]?.data.command;
-      const label = cmd ? ` '${truncateToWidth(cmd, 40)}'` : '';
-      return total === 1
-        ? `running ${hookType} hook${label}`
-        : `running ${hookType} hook${label}\u2026 ${completedCount}/${total}`;
-    }
-
-    return total === 1 ? `running ${hookType} hook` : `running stop hooks… ${completedCount}/${total}`;
-  }, [messages, isLoading]);
-
-  // Callback to capture frozen state when entering transcript mode
-  const handleEnterTranscript = useCallback(() => {
-    setFrozenTranscriptState({
-      messagesLength: messages.length,
-      streamingToolUsesLength: streamingToolUses.length,
-    });
-  }, [messages.length, streamingToolUses.length]);
-
-  // Callback to clear frozen state when exiting transcript mode
-  const handleExitTranscript = useCallback(() => {
-    setFrozenTranscriptState(null);
-  }, []);
-
-  // Props for GlobalKeybindingHandlers component (rendered inside KeybindingSetup)
-  const virtualScrollActive = isFullscreenEnvEnabled() && !disableVirtualScroll;
-
-  // Transcript search state. Hooks must be unconditional so they live here
-  // (not inside the `if (screen === 'transcript')` branch below); isActive
-  // gates the useInput. Query persists across bar open/close so n/N keep
-  // working after Enter dismisses the bar (less semantics).
-  const jumpRef = useRef<JumpHandle | null>(null);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchCount, setSearchCount] = useState(0);
-  const [searchCurrent, setSearchCurrent] = useState(0);
-  const onSearchMatchesChange = useCallback((count: number, current: number) => {
-    setSearchCount(count);
-    setSearchCurrent(current);
-  }, []);
-
-  useInput(
-    (input, key, event) => {
-      if (key.ctrl || key.meta) return;
-      // No Esc handling here — less has no navigating mode. Search state
-      // (highlights, n/N) is just state. Esc/q/ctrl+c → transcript:exit
-      // (ungated). Highlights clear on exit via the screen-change effect.
-      if (input === '/') {
-        // Capture scrollTop NOW — typing is a preview, 0-matches snaps
-        // back here. Synchronous ref write, fires before the bar's
-        // mount-effect calls setSearchQuery.
-        jumpRef.current?.setAnchor();
-        setSearchOpen(true);
-        event.stopImmediatePropagation();
-        return;
-      }
-      // Held-key batching: tokenizer coalesces to 'nnn'. Same uniform-batch
-      // pattern as modalPagerAction in ScrollKeybindingHandler.tsx. Each
-      // repeat is a step (n isn't idempotent like g).
-      const c = input[0];
-      if ((c === 'n' || c === 'N') && input === c.repeat(input.length) && searchCount > 0) {
-        const fn = c === 'n' ? jumpRef.current?.nextMatch : jumpRef.current?.prevMatch;
-        if (fn) for (let i = 0; i < input.length; i++) fn();
-        event.stopImmediatePropagation();
-      }
-    },
-    // Search needs virtual scroll (jumpRef drives VirtualMessageList). [
-    // kills it, so !dumpMode — after [ there's nothing to jump in.
-    {
-      isActive: screen === 'transcript' && virtualScrollActive && !searchOpen && !dumpMode,
-    },
+  const stopHookSpinnerSuffix = useMemo(
+    () =>
+      isLoading
+        ? stopHookStatus(
+            messages,
+            process.env.USER_TYPE === 'ant' ? command => truncateToWidth(command, 40) : undefined,
+          )
+        : null,
+    [messages, isLoading],
   );
-  const { setQuery: setHighlight, scanElement, setPositions } = useSearchHighlight();
 
-  // Resize → abort search. Positions are (msg, query, WIDTH)-keyed —
-  // cached positions are stale after a width change (new layout, new
-  // wrapping). Clearing searchQuery triggers VML's setSearchQuery('')
-  // which clears positionsCache + setPositions(null). Bar closes.
-  // User hits / again → fresh everything.
   const transcriptCols = useTerminalSize().columns;
-  const prevColsRef = React.useRef(transcriptCols);
-  React.useEffect(() => {
-    if (prevColsRef.current !== transcriptCols) {
-      prevColsRef.current = transcriptCols;
-      if (searchQuery || searchOpen) {
-        setSearchOpen(false);
-        setSearchQuery('');
-        setSearchCount(0);
-        setSearchCurrent(0);
-        jumpRef.current?.disarmSearch();
-        setHighlight('');
-      }
-    }
-  }, [transcriptCols, searchQuery, searchOpen, setHighlight]);
-
-  // Transcript escape hatches. Bare letters in modal context (no prompt
-  // competing for input) — same class as g/G/j/k in ScrollKeybindingHandler.
-  useInput(
-    (input, key, event) => {
-      if (key.ctrl || key.meta) return;
-      if (input === 'q') {
-        // less: q quits the pager. ctrl+o toggles; q is the lineage exit.
-        handleExitTranscript();
-        event.stopImmediatePropagation();
-        return;
-      }
-      if (input === '[' && !dumpMode) {
-        // Force dump-to-scrollback. Also expand + uncap — no point dumping
-        // a subset. Terminal/tmux cmd-F can now find anything. Guard here
-        // (not in isActive) so v still works post-[ — dump-mode footer at
-        // ~4898 wires editorStatus, confirming v is meant to stay live.
-        setDumpMode(true);
-        setShowAllInTranscript(true);
-        event.stopImmediatePropagation();
-      } else if (input === 'v') {
-        // less-style: v opens the file in $VISUAL/$EDITOR. Render the full
-        // transcript (same path /export uses), write to tmp, hand off.
-        // openFileInExternalEditor handles alt-screen suspend/resume for
-        // terminal editors; GUI editors spawn detached.
-        event.stopImmediatePropagation();
-        // Drop double-taps: the render is async and a second press before it
-        // completes would run a second parallel render (double memory, two
-        // tempfiles, two editor spawns). editorGenRef only guards
-        // transcript-exit staleness, not same-session concurrency.
-        if (editorRenderingRef.current) return;
-        editorRenderingRef.current = true;
-        // Capture generation + make a staleness-aware setter. Each write
-        // checks gen (transcript exit bumps it → late writes from the
-        // async render go silent).
-        const gen = editorGenRef.current;
-        const setStatus = (s: string): void => {
-          if (gen !== editorGenRef.current) return;
-          clearTimeout(editorTimerRef.current);
-          setEditorStatus(s);
-        };
-        setStatus(`rendering ${deferredMessages.length} messages…`);
-        void (async () => {
-          try {
-            // Width = terminal minus vim's line-number gutter (4 digits +
-            // space + slack). Floor at 80. PassThrough has no .columns so
-            // without this Ink defaults to 80. Trailing-space strip: right-
-            // aligned timestamps still leave a flexbox spacer run at EOL.
-            // eslint-disable-next-line custom-rules/prefer-use-terminal-size -- one-shot at keypress time, not a reactive render dep
-            const w = Math.max(80, (process.stdout.columns ?? 80) - 6);
-            const raw = await renderMessagesToPlainText(deferredMessages, tools, w);
-            const text = raw.replace(/[ \t]+$/gm, '');
-            const path = join(tmpdir(), `cc-transcript-${Date.now()}.txt`);
-            await writeFile(path, text);
-            const opened = openFileInExternalEditor(path);
-            setStatus(opened ? `opening ${path}` : `wrote ${path} · no $VISUAL/$EDITOR set`);
-          } catch (e) {
-            setStatus(`render failed: ${e instanceof Error ? e.message : String(e)}`);
-          }
-          editorRenderingRef.current = false;
-          if (gen !== editorGenRef.current) return;
-          editorTimerRef.current = setTimeout(s => s(''), 4000, setEditorStatus);
-        })();
-      }
-    },
-    // !searchOpen: typing 'v' or '[' in the search bar is search input, not
-    // a command. No !dumpMode here — v should work after [ (the [ handler
-    // guards itself inline).
-    { isActive: screen === 'transcript' && virtualScrollActive && !searchOpen },
-  );
-
-  // Fresh `less` per transcript entry. Prevents stale highlights matching
-  // unrelated normal-mode text (overlay is alt-screen-global) and avoids
-  // surprise n/N on re-entry. Same exit resets [ dump mode — each ctrl+o
-  // entry is a fresh instance.
-  const inTranscript = screen === 'transcript' && virtualScrollActive;
-  useEffect(() => {
-    if (!inTranscript) {
-      setSearchQuery('');
-      setSearchCount(0);
-      setSearchCurrent(0);
-      setSearchOpen(false);
-      editorGenRef.current++;
-      clearTimeout(editorTimerRef.current);
-      setDumpMode(false);
-      setEditorStatus('');
-    }
-  }, [inTranscript]);
-  useEffect(() => {
-    setHighlight(inTranscript ? searchQuery : '');
-    // Clear the position-based CURRENT (yellow) overlay too. setHighlight
-    // only clears the scan-based inverse. Without this, the yellow box
-    // persists at its last screen coords after ctrl-c exits transcript.
-    if (!inTranscript) setPositions(null);
-  }, [inTranscript, searchQuery, setHighlight, setPositions]);
-
-  const globalKeybindingProps = {
+  const {
+    globalKeybindingProps,
+    dumpMode,
+    editorStatus,
+    jumpRef,
+    transcriptMessages,
+    transcriptStreamingToolUses,
+    onSearchMatchesChange,
+    scanElement,
+    setPositions,
+    searchOpen,
+    searchBadge,
+    searchBarProps,
+  } = useTranscriptPager({
+    transcriptCols,
     screen,
     setScreen,
-    showAllInTranscript,
-    setShowAllInTranscript,
     messageCount: messages.length,
-    onEnterTranscript: handleEnterTranscript,
-    onExitTranscript: handleExitTranscript,
-    virtualScrollActive,
-    // Bar-open is a mode (owns keystrokes — j/k type, Esc cancels).
-    // Navigating (query set, bar closed) is NOT — Esc exits transcript,
-    // same as less q with highlights still visible. useSearchInput
-    // doesn't stopPropagation, so without this gate transcript:exit
-    // would fire on the same Esc that cancels the bar (child registers
-    // first, fires first, bubbles).
-    searchBarOpen: searchOpen,
-  };
-
-  // Use frozen lengths to slice arrays, avoiding memory overhead of cloning
-  const transcriptMessages = frozenTranscriptState
-    ? deferredMessages.slice(0, frozenTranscriptState.messagesLength)
-    : deferredMessages;
-  const transcriptStreamingToolUses = frozenTranscriptState
-    ? streamingToolUses.slice(0, frozenTranscriptState.streamingToolUsesLength)
-    : streamingToolUses;
+    deferredMessages,
+    tools,
+    streamingToolUses,
+    virtualScrollActive: isFullscreenEnvEnabled() && !disableVirtualScroll,
+  });
+  const { showAllInTranscript } = globalKeybindingProps;
 
   // Handle shift+down for teammate navigation and background task management.
   // Guard onOpenBackgroundTasks when a local-jsx dialog (e.g. /mcp) is open —
@@ -4890,55 +4613,13 @@ export function REPL({
     ) {
       return agentMessages;
     }
-    // Single pass: locate boilerplate carrier, check whether the prompt text is
-    // already present elsewhere, and find the fallback insertion point (after
-    // the last parent assistant tool_use).
-    const trimmedPrompt = viewedAgentTask.prompt.trim();
-    let boilerplateIndex = -1;
-    let lastAssistantToolUseIndex = -1;
-    let promptAlreadyRendered = false;
-    for (let i = 0; i < agentMessages.length; i++) {
-      const m = agentMessages[i]!;
-      if (m.type === 'user' && Array.isArray(m.message?.content)) {
-        const hasBoilerplate = m.message.content.some(isForkBoilerplateTextBlock);
-        if (hasBoilerplate) {
-          boilerplateIndex = i;
-        } else if (!promptAlreadyRendered) {
-          const firstText = m.message.content.find(b => b.type === 'text' && typeof b.text === 'string') as
-            | { type: 'text'; text: string }
-            | undefined;
-          if (firstText && firstText.text.trim() === trimmedPrompt) promptAlreadyRendered = true;
-        }
-        continue;
-      }
-      if (m.type === 'assistant' && Array.isArray(m.message?.content)) {
-        if (m.message.content.some(b => b.type === 'tool_use')) lastAssistantToolUseIndex = i;
-      }
-    }
-
-    const stripped =
-      boilerplateIndex === -1
-        ? agentMessages
-        : agentMessages.map((m, i) => {
-            if (i !== boilerplateIndex) return m;
-            if (!Array.isArray(m.message?.content)) return m;
-            return {
-              ...m,
-              message: {
-                ...m.message,
-                content: m.message.content.filter(b => !isForkBoilerplateTextBlock(b)),
-              },
-            };
-          });
-
-    if (promptAlreadyRendered) return stripped;
-
-    const insertAt = boilerplateIndex !== -1 ? boilerplateIndex + 1 : lastAssistantToolUseIndex + 1;
-    const synthetic = createUserMessage({
-      content: viewedAgentTask.prompt,
-      timestamp: new Date(viewedAgentTask.startTime).toISOString(),
-    });
-    return [...stripped.slice(0, insertAt), synthetic, ...stripped.slice(insertAt)];
+    const { prompt, startTime } = viewedAgentTask;
+    return projectForkPrompt(agentMessages, prompt, () =>
+      createUserMessage({
+        content: prompt,
+        timestamp: new Date(startTime).toISOString(),
+      }),
+    );
   }, [viewedAgentTask, rawAgentMessages]);
   const displayedMessages = viewedAgentTask
     ? (displayedAgentMessages ?? [])
@@ -5039,55 +4720,13 @@ export function REPL({
             }
             bottom={
               searchOpen ? (
-                <TranscriptSearchBar
-                  jumpRef={jumpRef}
-                  // Seed was tried (c01578c8) — broke /hello muscle
-                  // memory (cursor lands after 'foo', /hello → foohello).
-                  // Cancel-restore handles the 'don't lose prior search'
-                  // concern differently (onCancel re-applies searchQuery).
-                  initialQuery=""
-                  count={searchCount}
-                  current={searchCurrent}
-                  onClose={q => {
-                    // Enter — commit. 0-match guard: junk query shouldn't
-                    // persist (badge hidden, n/N dead anyway).
-                    setSearchQuery(searchCount > 0 ? q : '');
-                    setSearchOpen(false);
-                    // onCancel path: bar unmounts before its useEffect([query])
-                    // can fire with ''. Without this, searchCount stays stale
-                    // (n guard at :4956 passes) and VML's matches[] too
-                    // (nextMatch walks the old array). Phantom nav, no
-                    // highlight. onExit (Enter, q non-empty) still commits.
-                    if (!q) {
-                      setSearchCount(0);
-                      setSearchCurrent(0);
-                      jumpRef.current?.setSearchQuery('');
-                    }
-                  }}
-                  onCancel={() => {
-                    // Esc/ctrl+c/ctrl+g — undo. Bar's effect last fired
-                    // with whatever was typed. searchQuery (REPL state)
-                    // is unchanged since / (onClose = commit, didn't run).
-                    // Two VML calls: '' restores anchor (0-match else-
-                    // branch), then searchQuery re-scans from anchor's
-                    // nearest. Both synchronous — one React batch.
-                    // setHighlight explicit: REPL's sync-effect dep is
-                    // searchQuery (unchanged), wouldn't re-fire.
-                    setSearchOpen(false);
-                    jumpRef.current?.setSearchQuery('');
-                    jumpRef.current?.setSearchQuery(searchQuery);
-                    setHighlight(searchQuery);
-                  }}
-                  setHighlight={setHighlight}
-                />
+                <TranscriptSearchBar {...searchBarProps} />
               ) : (
                 <TranscriptModeFooter
                   showAllInTranscript={showAllInTranscript}
                   virtualScroll={true}
                   status={editorStatus || undefined}
-                  searchBadge={
-                    searchQuery && searchCount > 0 ? { current: searchCurrent, count: searchCount } : undefined
-                  }
+                  searchBadge={searchBadge}
                 />
               )
             }
