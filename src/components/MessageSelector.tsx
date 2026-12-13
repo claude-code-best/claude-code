@@ -38,16 +38,9 @@ import * as path from 'path';
 import { useTerminalSize } from 'src/hooks/useTerminalSize.js';
 import type { FileEditOutput } from '@claude-code-best/builtin-tools/tools/FileEditTool/types.js';
 import type { Output as FileWriteToolOutput } from '@claude-code-best/builtin-tools/tools/FileWriteTool/FileWriteTool.js';
-import {
-  BASH_STDERR_TAG,
-  BASH_STDOUT_TAG,
-  COMMAND_MESSAGE_TAG,
-  LOCAL_COMMAND_STDERR_TAG,
-  LOCAL_COMMAND_STDOUT_TAG,
-  TASK_NOTIFICATION_TAG,
-  TEAMMATE_MESSAGE_TAG,
-  TICK_TAG,
-} from '../constants/xml.js';
+import { COMMAND_MESSAGE_TAG } from '../constants/xml.js';
+import { selectableUserMessagesFilter } from '../query/userMessageSelection.js';
+export { selectableUserMessagesFilter };
 import { count } from '../utils/array.js';
 import { formatRelativeTimeAgo, truncate } from '../utils/format.js';
 import type { Theme } from '../utils/theme.js';
@@ -782,43 +775,6 @@ function computeDiffStatsBetweenMessages(
     insertions,
     deletions,
   };
-}
-
-export function selectableUserMessagesFilter(message: Message): message is UserMessage {
-  if (message.type !== 'user') {
-    return false;
-  }
-  if (Array.isArray(message.message!.content) && message.message!.content[0]?.type === 'tool_result') {
-    return false;
-  }
-  if (isSyntheticMessage(message)) {
-    return false;
-  }
-  if (message.isMeta) {
-    return false;
-  }
-  if (message.isCompactSummary || message.isVisibleInTranscriptOnly) {
-    return false;
-  }
-
-  const content = message.message!.content;
-  const lastBlock = typeof content === 'string' ? null : content![content!.length - 1];
-  const messageText =
-    typeof content === 'string' ? content.trim() : lastBlock && isTextBlock(lastBlock) ? lastBlock.text.trim() : '';
-
-  // Filter out non-user-authored messages (command outputs, task notifications, ticks).
-  if (
-    messageText.indexOf(`<${LOCAL_COMMAND_STDOUT_TAG}>`) !== -1 ||
-    messageText.indexOf(`<${LOCAL_COMMAND_STDERR_TAG}>`) !== -1 ||
-    messageText.indexOf(`<${BASH_STDOUT_TAG}>`) !== -1 ||
-    messageText.indexOf(`<${BASH_STDERR_TAG}>`) !== -1 ||
-    messageText.indexOf(`<${TASK_NOTIFICATION_TAG}>`) !== -1 ||
-    messageText.indexOf(`<${TICK_TAG}>`) !== -1 ||
-    messageText.indexOf(`<${TEAMMATE_MESSAGE_TAG}`) !== -1
-  ) {
-    return false;
-  }
-  return true;
 }
 
 /**
