@@ -7,8 +7,7 @@ import {
   openSync,
 } from 'node:fs'
 import lodashCloneDeep from 'lodash-es/cloneDeep.js'
-import { addSlowOperation } from '../bootstrap/state.js'
-import { logForDebugging } from './debug.js'
+import { reportSlowOperation } from './slowOperationReporter.js'
 
 // Extended WriteFileOptions to include 'flush' which is available in Node.js 20.1.0+
 // but not yet in @types/node
@@ -44,11 +43,6 @@ const SLOW_OPERATION_THRESHOLD_MS = (() => {
 
 // Re-export for callers that still need the threshold value directly
 export { SLOW_OPERATION_THRESHOLD_MS }
-
-// Module-level re-entrancy guard. logForDebugging writes to a debug file via
-// appendFileSync, which goes through slowLogging again. Without this guard,
-// a slow appendFileSync → dispose → logForDebugging → appendFileSync → dispose → ...
-let isLogging = false
 
 /**
  * Extract the first stack frame outside this file, so the DevBar warning
@@ -107,18 +101,11 @@ class AntSlowLogger {
 
   [Symbol.dispose](): void {
     const duration = performance.now() - this.startTime
-    if (duration > SLOW_OPERATION_THRESHOLD_MS && !isLogging) {
-      isLogging = true
-      try {
-        const description =
-          buildDescription(this.args) + callerFrame(this.err.stack)
-        logForDebugging(
-          `[SLOW OPERATION DETECTED] ${description} (${duration.toFixed(1)}ms)`,
-        )
-        addSlowOperation(description, duration)
-      } finally {
-        isLogging = false
-      }
+    if (duration > SLOW_OPERATION_THRESHOLD_MS) {
+      reportSlowOperation(
+        () => buildDescription(this.args) + callerFrame(this.err.stack),
+        duration,
+      )
     }
   }
 }
