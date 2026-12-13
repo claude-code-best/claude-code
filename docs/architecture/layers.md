@@ -157,6 +157,14 @@ bun run check:architecture --out artifacts/architecture
 
 交付包内的本次报告位于 `verification/after/`。类型检查使用 `bun run typecheck`。验证查询状态机可执行 `bun test --isolate src/query/__tests__ src/__tests__/queryAutonomyProviderBoundary.test.ts`。跨进程回归使用 `bun run test:e2e`，视觉对比使用 `bun run test:visual`。运行条件、固定基线和覆盖范围见 [端到端与视觉验收](../../tests/e2e/README.md)。
 
+## 依赖回归检查
+
+本次扫描中，查询和状态目录已经退出静态循环。主程序、SDK、MCP 和交互界面在创建工具上下文时提供 `runQuery`，子任务沿上下文继承该函数。直接创建内部 `ToolUseContext` 的代码也需要提供它。启动预取通过参数注入 Bedrock 模型加载函数，模型目录无需再由认证模块导入。受管设置审批改用 TypeScript 实现，交互拒绝或渲染失败会阻止替换设置。
+
+`scripts/architecture/knownCycles.json` 记录了本次遗留的强连通分量。检查器允许分量缩小或拆开，拒绝超出清单的新增成员和不同组的合并。即便在清单内，受限模块、`src/query.ts`、`src/query/` 与 `src/state/` 也不可参与循环。后续移除循环时，应同步删掉清单中相应的条目。该检查不能发现已有分量内部新增加的路径。
+
+独立调用 `slowOperations` 时，诊断数据仍被记录。只有初始化了 `debug` 适配器的进程才会同时写出调试日志。CLI 已完成此连接。
+
 ## 剩余耦合与迁移顺序
 
 | 风险 | 下一步改动与验证 |

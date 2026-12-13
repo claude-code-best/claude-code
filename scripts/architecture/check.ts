@@ -2,7 +2,8 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, posix, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import ts from 'typescript'
-import { cycles, guarded, permitted } from './graph.js'
+import { cycles, guarded, permitted, cycleRegressions } from './graph.js'
+import knownCycles from './knownCycles.json'
 
 const {
   values: { root: base, out },
@@ -223,10 +224,19 @@ for (const path of sources) {
   ])
 }
 const groups = cycles(graph)
+// Compare members rather than totals. Removing one cycle must not mask a new one.
+for (const path of cycleRegressions(groups, knownCycles))
+  errors.push('New static cycle member: ' + path)
+const cycleProtected = (path: string) =>
+  guarded(path) ||
+  path === 'src/query.ts' ||
+  path.startsWith('src/query/') ||
+  path.startsWith('src/state/')
 for (const group of groups)
-  if (group.some(guarded))
+  if (group.some(cycleProtected))
     errors.push(
-      'Cycle touching a guarded module: ' + group.filter(guarded).join(', '),
+      'Cycle touching a guarded module: ' +
+        group.filter(cycleProtected).join(', '),
     )
 const metrics = {
   workspaces: packages.size,

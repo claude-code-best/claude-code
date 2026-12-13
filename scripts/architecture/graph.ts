@@ -65,3 +65,19 @@ export function permitted(from: string, to: string): boolean {
     )
   return true
 }
+
+/** A component may split or shrink, but may not absorb new files or merge. */
+export function cycleRegressions(
+  current: readonly string[][],
+  known: readonly string[][],
+): string[] {
+  const allowed = known.map(group => new Set(group))
+  return current.flatMap(group => {
+    if (allowed.some(existing => group.every(path => existing.has(path))))
+      return []
+    const added = group.filter(
+      path => !allowed.some(existing => existing.has(path)),
+    )
+    return added.length > 0 ? added : group
+  })
+}

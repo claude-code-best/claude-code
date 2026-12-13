@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { cycles, permitted } from './graph.js'
+import { cycles, permitted, cycleRegressions } from './graph.js'
 
 test('finds only strongly connected paths and self imports', () => {
   const graph = new Map([
@@ -30,4 +30,15 @@ test('reject reverse imports and direct platform calls from pure packages', () =
   expect(permitted('packages/agent-tools/src/index.ts', 'src/Tool.ts')).toBe(
     false,
   )
+})
+
+test('an unrelated deletion cannot compensate for new cycle members', () => {
+  const known = [
+    ['a', 'b', 'c'],
+    ['d', 'e'],
+  ]
+  expect(cycleRegressions([['a', 'b']], known)).toEqual([])
+  expect(cycleRegressions([['a', 'c', 'x']], known)).toEqual(['x'])
+  expect(cycleRegressions([['a', 'e']], known)).toEqual(['a', 'e'])
+  expect(cycleRegressions([['root']], known)).toEqual(['root'])
 })
