@@ -1,8 +1,7 @@
 import { feature } from 'bun:bundle';
 import { appendFileSync } from 'node:fs';
-import type React from 'react';
 import { logEvent } from 'src/services/analytics/index.js';
-import { gracefulShutdown, gracefulShutdownSync } from 'src/utils/gracefulShutdown.js';
+import { gracefulShutdownSync } from 'src/utils/gracefulShutdown.js';
 import {
   type ChannelEntry,
   getAllowedChannels,
@@ -11,20 +10,17 @@ import {
   setSessionTrustAccepted,
   setStatsStore,
 } from './bootstrap/state.js';
+import { showSetupDialog } from './cli/interactive/dialog.js';
 import type { Command } from './commands.js';
 import { createStatsStore, type StatsStore } from './context/stats.js';
 import { getSystemContext } from './context.js';
 import { initializeTelemetryAfterTrust } from './entrypoints/init.js';
 import { isSynchronizedOutputSupported } from '@anthropic/ink';
 import type { RenderOptions, Root, TextProps } from '@anthropic/ink';
-import { KeybindingSetup } from './keybindings/KeybindingProviderSetup.js';
-import { startDeferredPrefetches } from './main.js';
 import { initializeGrowthBook, resetGrowthBook } from './services/analytics/growthbook.js';
 import { isQualifiedForGrove } from './services/api/grove.js';
 import { handleMcpjsonServerApprovals } from './services/mcpServerApproval.js';
-import { AppStateProvider } from './state/AppState.js';
 import { onChangeAppState } from './state/onChangeAppState.js';
-import { ThemeProvider } from '@anthropic/ink';
 import { normalizeApiKeyForConfig } from './utils/authPortable.js';
 import {
   getExternalClaudeMdIncludes,
@@ -47,18 +43,16 @@ import { getBaseRenderOptions } from './utils/renderOptions.js';
 import { getSettingsWithAllErrors } from './utils/settings/allErrors.js';
 import { hasSkipDangerousModePermissionPrompt } from './utils/settings/settings.js';
 
+// Compatibility exports for the original interactive API.
+export { showDialog, showSetupDialog } from './cli/interactive/dialog.js';
+export { renderAndRun } from './cli/interactive/session.js';
+
 export function completeOnboarding(): void {
   saveGlobalConfig(current => ({
     ...current,
     hasCompletedOnboarding: true,
     lastOnboardingVersion: MACRO.VERSION,
   }));
-}
-export function showDialog<T = void>(root: Root, renderer: (done: (result: T) => void) => React.ReactNode): Promise<T> {
-  return new Promise<T>(resolve => {
-    const done = (result: T): void => void resolve(result);
-    root.render(renderer(done));
-  });
 }
 
 /**
@@ -94,38 +88,6 @@ export async function exitWithMessage(
   await options?.beforeExit?.();
   // eslint-disable-next-line custom-rules/no-process-exit -- exit after Ink unmount
   process.exit(exitCode);
-}
-
-/**
- * Show a setup dialog wrapped in AppStateProvider + KeybindingSetup.
- * Reduces boilerplate in showSetupScreens() where every dialog needs these wrappers.
- */
-export function showSetupDialog<T = void>(
-  root: Root,
-  renderer: (done: (result: T) => void) => React.ReactNode,
-  options?: { onChangeAppState?: typeof onChangeAppState },
-): Promise<T> {
-  return showDialog<T>(root, done => (
-    <ThemeProvider
-      initialState={getGlobalConfig().theme}
-      onThemeSave={setting => saveGlobalConfig(current => ({ ...current, theme: setting }))}
-    >
-      <AppStateProvider onChangeAppState={options?.onChangeAppState}>
-        <KeybindingSetup>{renderer(done)}</KeybindingSetup>
-      </AppStateProvider>
-    </ThemeProvider>
-  ));
-}
-
-/**
- * Render the main UI into the root and wait for it to exit.
- * Handles the common epilogue: start deferred prefetches, wait for exit, graceful shutdown.
- */
-export async function renderAndRun(root: Root, element: React.ReactNode): Promise<void> {
-  root.render(element);
-  startDeferredPrefetches();
-  await root.waitUntilExit();
-  await gracefulShutdown(0);
 }
 
 export async function showSetupScreens(

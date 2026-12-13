@@ -1,16 +1,9 @@
-/**
- * Thin launchers for one-off dialog JSX sites in main.tsx.
- * Each launcher dynamically imports its component and wires the `done` callback
- * identically to the original inline call site. Zero behavior change.
- *
- * Part of the main.tsx React/JSX extraction effort. See sibling PRs
- * perf/extract-interactive-helpers and perf/launch-repl.
- */
 import type React from 'react';
 import type { AssistantSession } from './assistant/sessionDiscovery.js';
 import type { StatsStore } from './context/stats.js';
 import type { Root } from '@anthropic/ink';
-import { renderAndRun, showSetupDialog } from './interactiveHelpers.js';
+import { showSetupDialog } from './cli/interactive/dialog.js';
+import { renderAndRun } from './cli/interactive/session.js';
 import { KeybindingSetup } from './keybindings/KeybindingProviderSetup.js';
 import type { AppState } from './state/AppStateStore.js';
 import type { AgentMemoryScope } from '@claude-code-best/builtin-tools/tools/AgentTool/agentMemory.js';
@@ -25,7 +18,7 @@ type ResumeConversationProps = React.ComponentProps<
 >;
 
 /**
- * Site ~3173: SnapshotUpdateDialog (agent memory snapshot update prompt).
+ * SnapshotUpdateDialog (agent memory snapshot update prompt).
  * Original callback wiring: onComplete={done}, onCancel={() => done('keep')}.
  */
 export async function launchSnapshotUpdateDialog(
@@ -49,7 +42,7 @@ export async function launchSnapshotUpdateDialog(
 }
 
 /**
- * Site ~3250: InvalidSettingsDialog (settings validation errors).
+ * InvalidSettingsDialog (settings validation errors).
  * Original callback wiring: onContinue={done}, onExit passed through from caller.
  */
 export async function launchInvalidSettingsDialog(
@@ -66,7 +59,7 @@ export async function launchInvalidSettingsDialog(
 }
 
 /**
- * Site ~4229: AssistantSessionChooser (pick a bridge session to attach to).
+ * AssistantSessionChooser (pick a bridge session to attach to).
  * Original callback wiring: onSelect={id => done(id)}, onCancel={() => done(null)}.
  */
 export async function launchAssistantSessionChooser(
@@ -108,7 +101,7 @@ export async function launchAssistantInstallWizard(root: Root): Promise<string |
 }
 
 /**
- * Site ~4549: TeleportResumeWrapper (interactive teleport session picker).
+ * TeleportResumeWrapper (interactive teleport session picker).
  * Original callback wiring: onComplete={done}, onCancel={() => done(null)}, source="cliArg".
  */
 export async function launchTeleportResumeWrapper(root: Root): Promise<TeleportRemoteResponse | null> {
@@ -119,7 +112,7 @@ export async function launchTeleportResumeWrapper(root: Root): Promise<TeleportR
 }
 
 /**
- * Site ~4597: TeleportRepoMismatchDialog (pick a local checkout of the target repo).
+ * TeleportRepoMismatchDialog (pick a local checkout of the target repo).
  * Original callback wiring: onSelectPath={done}, onCancel={() => done(null)}.
  */
 export async function launchTeleportRepoMismatchDialog(
@@ -141,7 +134,7 @@ export async function launchTeleportRepoMismatchDialog(
 }
 
 /**
- * Site ~4903: ResumeConversation mount (interactive session picker).
+ * ResumeConversation mount (interactive session picker).
  * Wraps in <App><KeybindingSetup> and uses renderAndRun.
  * Preserves original Promise.all parallelism between getWorktreePaths and imports.
  */
