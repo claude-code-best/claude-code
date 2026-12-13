@@ -71,6 +71,7 @@ import {
   type TurnInterruptionState,
 } from 'src/utils/conversationRecovery.js'
 import type {
+  ConnectedMCPServer,
   MCPServerConnection,
   McpSdkServerConfig,
   ScopedMcpServerConfig,
@@ -4956,41 +4957,10 @@ function handleChannelEnable(
     return respondError(gate.reason)
   }
 
-  const pluginId =
-    `${entry.name}@${entry.marketplace}` as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS
+  const pluginId = channelPluginId(entry)
   logMCPDebug(serverName, 'Channel notifications registered')
   logEvent('tengu_mcp_channel_enable', { plugin: pluginId })
-
-  // Identical enqueue shape to the interactive register block in
-  // useManageMCPConnections. drainCommandQueue processes it between turns —
-  // channel messages queue at priority 'next' and are seen by the model on
-  // the turn after they arrive.
-  connection.client.setNotificationHandler(
-    ChannelMessageNotificationSchema() as any,
-    async notification => {
-      const { content, meta } = notification.params
-      logMCPDebug(
-        serverName,
-        `notifications/claude/channel: ${content.slice(0, 80)}`,
-      )
-      logEvent('tengu_mcp_channel_message', {
-        content_length: content.length,
-        meta_key_count: Object.keys(meta ?? {}).length,
-        entry_kind:
-          'plugin' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-        is_dev: false,
-        plugin: pluginId,
-      })
-      enqueue({
-        mode: 'prompt',
-        value: wrapChannelMessage(serverName, content, meta),
-        priority: 'next',
-        isMeta: true,
-        origin: { kind: 'channel', server: serverName } as unknown as string,
-        skipSlashCommands: true,
-      })
-    },
-  )
+  registerChannelMessages(connection, entry)
 
   output.enqueue({
     type: 'control_response',
@@ -5032,17 +5002,27 @@ function reregisterChannelHandlerAfterReconnect(
   if (gate.action !== 'register') return
 
   const entry = findChannelEntry(connection.name, getAllowedChannels())
-  const pluginId =
-    entry?.kind === 'plugin'
-      ? (`${entry.name}@${entry.marketplace}` as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS)
-      : undefined
-
   logMCPDebug(
     connection.name,
     'Channel notifications re-registered after reconnect',
   )
+  registerChannelMessages(connection, entry)
+}
+
+function channelPluginId(entry: ChannelEntry | undefined) {
+  return entry?.kind === 'plugin'
+    ? (`${entry.name}@${entry.marketplace}` as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS)
+    : undefined
+}
+
+/** The original and replacement MCP clients must enqueue identical turns. */
+function registerChannelMessages(
+  connection: ConnectedMCPServer,
+  entry: ChannelEntry | undefined,
+): void {
+  const pluginId = channelPluginId(entry)
   connection.client.setNotificationHandler(
-    ChannelMessageNotificationSchema() as any,
+    ChannelMessageNotificationSchema(),
     async notification => {
       const { content, meta } = notification.params
       logMCPDebug(
@@ -5065,7 +5045,7 @@ function reregisterChannelHandlerAfterReconnect(
         origin: {
           kind: 'channel',
           server: connection.name,
-        } as unknown as string,
+        },
         skipSlashCommands: true,
       })
     },

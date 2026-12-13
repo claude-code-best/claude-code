@@ -1,5 +1,6 @@
 import { feature } from 'bun:bundle';
-import React from 'react';
+import type React from 'react';
+import type { AssistantMessage } from '../../types/message.js';
 import { AgentTool } from '@claude-code-best/builtin-tools/tools/AgentTool/AgentTool.js';
 import { isInForkChild } from '@claude-code-best/builtin-tools/tools/AgentTool/forkSubagent.js';
 import { logForDebugging } from '../../utils/debug.js';
@@ -31,7 +32,9 @@ export async function call(
   }
 
   // Find the last assistant message to fork from
-  const lastAssistantMessage = [...context.messages].reverse().find(m => m.type === 'assistant') as any; // Type assertion to avoid complex type import
+  const lastAssistantMessage = context.messages.findLast(
+    (message): message is AssistantMessage => message.type === 'assistant' && message.message != null,
+  );
 
   if (!lastAssistantMessage) {
     onDone('Cannot fork: no assistant response in conversation history.', { display: 'system' });

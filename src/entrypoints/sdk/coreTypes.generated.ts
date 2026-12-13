@@ -144,8 +144,8 @@ export type HookInput =
     })
   | (HookInputBase & {
       hook_event_name: 'StopFailure'
-      error: string
-      error_details?: unknown
+      error: SDKAssistantMessageError
+      error_details?: string
       last_assistant_message?: string
     })
   | (HookInputBase & {

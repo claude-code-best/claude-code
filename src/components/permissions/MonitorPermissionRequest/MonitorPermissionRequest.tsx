@@ -1,6 +1,5 @@
 import React, { useCallback, useMemo } from 'react';
-import { Box, Text, useTheme } from '@anthropic/ink';
-import { getTheme } from '../../../utils/theme.js';
+import { Box, Text } from '@anthropic/ink';
 import { env } from '../../../utils/env.js';
 import { shouldShowAlwaysAllowOptions } from '../../../utils/permissions/permissionsLoader.js';
 import { truncateToLines } from '../../../utils/stringUtils.js';
@@ -23,9 +22,6 @@ export function MonitorPermissionRequest({
   onReject,
   workerBadge,
 }: PermissionRequestProps): React.ReactNode {
-  const [themeName] = useTheme();
-  const theme = getTheme(themeName);
-
   const input = toolUseConfirm.input as {
     command: string;
     description: string;
@@ -133,7 +129,7 @@ export function MonitorPermissionRequest({
     <PermissionDialog title="Monitor" workerBadge={workerBadge}>
       <Box flexDirection="column" gap={1}>
         <Box flexDirection="column">
-          <Text bold color={theme.permission as any}>
+          <Text bold color="permission">
             {input.description}
           </Text>
           <Text dimColor>{truncateToLines(input.command, 5)}</Text>

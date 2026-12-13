@@ -21,9 +21,11 @@ import {
   upsertInstinct,
 } from '../../services/skillLearning/index.js'
 
-export const call: LocalCommandCall = async (
-  args,
-): Promise<{ type: 'text'; value: string }> => {
+export const call: LocalCommandCall = runSkillLearningCommand
+
+export async function runSkillLearningCommand(
+  args: string,
+): Promise<{ type: 'text'; value: string }> {
   const parts = args.trim().split(/\s+/).filter(Boolean)
   const sub = parts[0] ?? 'status'
   const project = resolveProjectContext(process.cwd())

@@ -1,5 +1,5 @@
-import { randomUUID, type UUID } from 'crypto'
-import { mkdir, readFile, writeFile } from 'fs/promises'
+import { randomUUID, type UUID } from 'node:crypto'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { getOriginalCwd, getSessionId } from '../../bootstrap/state.js'
 import type { LocalJSXCommandContext } from '../../commands.js'
 import { logEvent } from '../../services/analytics/index.js'
@@ -23,36 +23,15 @@ import {
 import { jsonStringify } from '../../utils/slowOperations.js'
 import { escapeRegExp } from '../../utils/stringUtils.js'
 
+import { deriveFirstPrompt } from './firstPrompt.js'
+
+export { deriveFirstPrompt }
+
 type TranscriptEntry = TranscriptMessage & {
   forkedFrom?: {
     sessionId: string
     messageUuid: UUID
   }
-}
-
-/**
- * Derive a single-line title base from the first user message.
- * Collapses whitespace — multiline first messages (pasted stacks, code)
- * otherwise flow into the saved title and break the resume hint.
- */
-export function deriveFirstPrompt(
-  firstUserMessage: Extract<SerializedMessage, { type: 'user' }> | undefined,
-): string {
-  const content = (firstUserMessage as any)?.message?.content
-  if (!content) return 'Branched conversation'
-  const raw =
-    typeof content === 'string'
-      ? content
-      : content.find(
-          (block: {
-            type: string
-            text?: string
-          }): block is { type: 'text'; text: string } => block.type === 'text',
-        )?.text
-  if (!raw) return 'Branched conversation'
-  return (
-    raw.replace(/\s+/g, ' ').trim().slice(0, 100) || 'Branched conversation'
-  )
 }
 
 /**
@@ -242,9 +221,7 @@ export async function call(
     // Build LogOption for resume
     const now = new Date()
     const firstPrompt = deriveFirstPrompt(
-      serializedMessages.find(m => m.type === 'user') as
-        | Extract<SerializedMessage, { type: 'user' }>
-        | undefined,
+      serializedMessages.find(m => m.type === 'user'),
     )
 
     // Save custom title - use provided title or firstPrompt as default

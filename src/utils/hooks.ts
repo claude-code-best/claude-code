@@ -3761,12 +3761,20 @@ export async function executeStopFailureHooks(
   // Some createAssistantAPIErrorMessage call sites omit `error` (e.g.
   // image-size at errors.ts:431). Default to 'unknown' so matcher filtering
   // at getMatchingHooks:1525 always applies.
-  const error = (lastMessage.error as string | undefined) ?? 'unknown'
+  const { SDKAssistantMessageErrorSchema } = await import(
+    '../entrypoints/sdk/coreSchemas.js'
+  )
+  const error =
+    SDKAssistantMessageErrorSchema().safeParse(lastMessage.error).data ??
+    'unknown'
   const hookInput: StopFailureHookInput = {
     ...createBaseHookInput(undefined, undefined, toolUseContext),
     hook_event_name: 'StopFailure',
     error,
-    error_details: lastMessage.errorDetails,
+    error_details:
+      typeof lastMessage.errorDetails === 'string'
+        ? lastMessage.errorDetails
+        : undefined,
     last_assistant_message: lastAssistantText,
   }
 
