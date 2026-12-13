@@ -1293,7 +1293,7 @@ export async function execIntoTmuxWorktree(args: string[]): Promise<{
       )
       if (!result.existed) {
         console.log(
-          `Created worktree: ${worktreeDir} (based on ${(result as any).baseBranch})`,
+          `Created worktree: ${worktreeDir} (based on ${result.baseBranch})`,
         )
         await performPostCreationSetup(repoRoot, worktreeDir)
       }
