@@ -908,11 +908,11 @@ async function callInner(
         parsedRange ?? undefined,
       )
       if (!extractResult.success) {
-        throw new Error((extractResult as any).error.message)
+        throw new Error(extractResult.error.message)
       }
       logEvent('tengu_pdf_page_extraction', {
         success: true,
-        pageCount: (extractResult as any).data.file.count,
+        pageCount: extractResult.data.file.count,
         fileSize: extractResult.data.file.originalSize,
         hasPageRange: true,
       })
@@ -979,7 +979,7 @@ async function callInner(
       } else {
         logEvent('tengu_pdf_page_extraction', {
           success: false,
-          available: (extractResult as any).error.reason !== 'unavailable',
+          available: extractResult.error.reason !== 'unavailable',
           fileSize: stats.size,
         })
       }
@@ -995,7 +995,7 @@ async function callInner(
 
     const readResult = await readPDF(resolvedFilePath)
     if (!readResult.success) {
-      throw new Error((readResult as any).error.message)
+      throw new Error(readResult.error.message)
     }
     const pdfData = readResult.data
     logFileOperation({
@@ -1164,15 +1164,8 @@ export async function readImageWithTokenBudget(
       logError(e)
       // Fallback: heavily compressed version from the SAME buffer
       try {
-        const sharpModule = await import('sharp')
-        const sharp =
-          (
-            sharpModule as unknown as {
-              default?: typeof sharpModule
-            } & typeof sharpModule
-          ).default || sharpModule
-
-        const fallbackBuffer = await (sharp as any)(imageBuffer)
+        const { default: sharp } = await import('sharp')
+        const fallbackBuffer = await sharp(imageBuffer)
           .resize(400, 400, {
             fit: 'inside',
             withoutEnlargement: true,
