@@ -5,7 +5,8 @@ import { useTerminalSize } from '../hooks/useTerminalSize.js';
 import ScrollBox from '../components/ScrollBox.js';
 import type { KeyboardEvent } from '../core/events/keyboard-event.js';
 import { stringWidth } from '../core/stringWidth.js';
-import { Box, Text } from '../index.js';
+import Box from './ThemedBox.js';
+import Text from './ThemedText.js';
 import { useKeybindings } from '../keybindings/useKeybinding.js';
 import type { Theme } from './theme-types.js';
 

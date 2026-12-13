@@ -1,5 +1,6 @@
 import type React from 'react';
-import { Box, Text } from '../index.js';
+import Box from './ThemedBox.js';
+import Text from './ThemedText.js';
 import { Spinner } from './Spinner.js';
 
 type LoadingStateProps = {

@@ -11,7 +11,7 @@ import {
   moveRight,
   PANEL_POSITIONS,
 } from './effortPanelState.js';
-import { executeEffort } from '../../commands/effort/effort.js';
+import { executeEffort } from '../../services/effort.js';
 import { useMainLoopModel } from '../../hooks/useMainLoopModel.js';
 import { useSetAppState } from '../../state/AppState.js';
 import { useRippleFrame } from './useRippleFrame.js';
@@ -134,9 +134,10 @@ export function EffortPanel({ appStateEffort, onDone }: Props): React.ReactNode 
     setDone(true);
     const outcome = computeConfirmOutcome(cursor, executeEffort);
     if (outcome.kind === 'apply' && outcome.effortUpdate) {
+      const effortValue = outcome.effortUpdate.value;
       setAppState(prev => ({
         ...prev,
-        effortValue: outcome.effortUpdate!.value,
+        effortValue,
       }));
     }
     onDone(outcome.message);
