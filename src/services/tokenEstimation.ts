@@ -412,12 +412,18 @@ export function roughTokenCountEstimationForMessage(message: {
   return 0
 }
 
+type EstimatedBlock =
+  | Anthropic.ContentBlock
+  | Anthropic.ContentBlockParam
+  | Anthropic.Beta.Messages.BetaContentBlockParam
+  | Exclude<
+      Anthropic.ToolResultBlockParam['content'],
+      string | undefined
+    >[number]
+  | Anthropic.Beta.Messages.BetaToolResultContentBlockParam
+
 function roughTokenCountEstimationForContent(
-  content:
-    | string
-    | Array<Anthropic.ContentBlock>
-    | Array<Anthropic.ContentBlockParam>
-    | undefined,
+  content: string | readonly EstimatedBlock[] | undefined,
 ): number {
   if (!content) {
     return 0
@@ -439,13 +445,7 @@ function roughTokenCountEstimationForAPIRequest(
   let totalTokens = 0
 
   for (const message of messages) {
-    totalTokens += roughTokenCountEstimationForContent(
-      message.content as
-        | string
-        | Array<Anthropic.ContentBlock>
-        | Array<Anthropic.ContentBlockParam>
-        | undefined,
-    )
+    totalTokens += roughTokenCountEstimationForContent(message.content)
   }
 
   if (tools.length > 0) {
@@ -456,7 +456,7 @@ function roughTokenCountEstimationForAPIRequest(
 }
 
 function roughTokenCountEstimationForBlock(
-  block: string | Anthropic.ContentBlock | Anthropic.ContentBlockParam,
+  block: string | EstimatedBlock,
 ): number {
   if (typeof block === 'string') {
     return roughTokenCountEstimation(block)
@@ -478,7 +478,7 @@ function roughTokenCountEstimationForBlock(
     return 2000
   }
   if (block.type === 'tool_result') {
-    return roughTokenCountEstimationForContent(block.content as any)
+    return roughTokenCountEstimationForContent(block.content)
   }
   if (block.type === 'tool_use') {
     // input is the JSON the model generated — arbitrarily large (bash

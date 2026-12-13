@@ -1,7 +1,5 @@
-import type {
-  BetaContentBlock,
-  BetaUsage,
-} from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
+import type { ContentBlock } from '@anthropic-ai/sdk/resources/index.mjs'
+import type { BetaUsage } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
 import { createHash, randomUUID, type UUID } from 'crypto'
 import { mkdir, readFile, writeFile } from 'fs/promises'
 import isPlainObject from 'lodash-es/isPlainObject.js'
@@ -254,7 +252,7 @@ function mapAssistantMessage(
     timestamp: message.timestamp,
     message: {
       ...message.message,
-      content: (message.message.content as BetaContentBlock[])
+      content: (message.message.content as ContentBlock[])
         .map(_ => {
           switch (_.type) {
             case 'text':
@@ -272,7 +270,7 @@ function mapAssistantMessage(
               return _ // Handle other block types unchanged
           }
         })
-        .filter(Boolean) as any,
+        .filter(Boolean),
     },
     type: 'assistant',
   }
