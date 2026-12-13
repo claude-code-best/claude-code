@@ -1,0 +1,53 @@
+# Autonomy Deep Status
+Auto mode: unknown
+  reason=ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN env var is required
+
+## Runs
+Autonomy runs: 0
+Queued: 0
+Running: 0
+Completed: 0
+Failed: 0
+Cancelled: 0
+Latest: none
+
+## Flows
+Autonomy flows: 0
+Queued: 0
+Running: 0
+Waiting: 0
+Blocked: 0
+Succeeded: 0
+Failed: 0
+Cancelled: 0
+
+## Cron
+Cron jobs: 0
+  none
+
+## Workflow Runs
+Workflow runs: 0
+  none
+
+## Teams
+Teams: 0
+  none
+
+## Pipes
+Pipe registry: 0 main, 0 sub(s)
+  none
+
+## Runtime
+Daemon: stopped
+Background sessions: 0
+
+## Remote Control
+Remote Control: official
+  base_url=https://api.anthropic.com
+  token=missing
+  entitlement=checked at remote-control startup
+
+## RemoteTrigger
+RemoteTrigger audit records: 0
+Failures: 0
+Latest: none

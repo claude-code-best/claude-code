@@ -1,1 +1,1 @@
-{{VERSION}} (Claude Code)
+2.8.4 (Claude Code)
