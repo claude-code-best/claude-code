@@ -81,7 +81,9 @@ export function configureInteractiveStreams(
 }
 
 /** Apply process-level defaults required by the CLI runtime. */
-export function configureRuntimeEnvironment(env: NodeJS.ProcessEnv = process.env): void {
+export function configureRuntimeEnvironment(
+  env: NodeJS.ProcessEnv = process.env,
+): void {
   // Avoid corepack modifying users' package.json during nested launches.
   env.COREPACK_ENABLE_AUTO_PIN = '0'
 

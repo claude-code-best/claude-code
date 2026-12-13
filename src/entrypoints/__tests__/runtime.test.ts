@@ -13,7 +13,7 @@ const originalMacro = runtime.MACRO
 
 function restoreMacro(): void {
   if (originalMacro === undefined) {
-    delete runtime.MACRO
+    Reflect.deleteProperty(runtime, 'MACRO')
   } else {
     runtime.MACRO = originalMacro
   }
@@ -25,8 +25,11 @@ afterEach(() => {
 
 describe('installMacroFallback', () => {
   test('installs deterministic development defaults when missing', () => {
-    delete runtime.MACRO
-    installMacroFallback({ CLAUDE_CODE_VERSION: 'test-version' }, () => '2026-01-01T00:00:00.000Z')
+    Reflect.deleteProperty(runtime, 'MACRO')
+    installMacroFallback(
+      { CLAUDE_CODE_VERSION: 'test-version' },
+      () => '2026-01-01T00:00:00.000Z',
+    )
 
     expect(runtime.MACRO).toEqual({
       VERSION: 'test-version',
@@ -59,7 +62,10 @@ describe('installMacroFallback', () => {
 
 describe('configureRuntimeEnvironment', () => {
   test('disables corepack auto pinning and appends remote heap options', () => {
-    const env = { CLAUDE_CODE_REMOTE: 'true', NODE_OPTIONS: '--trace-warnings' } as NodeJS.ProcessEnv
+    const env = {
+      CLAUDE_CODE_REMOTE: 'true',
+      NODE_OPTIONS: '--trace-warnings',
+    } as NodeJS.ProcessEnv
 
     configureRuntimeEnvironment(env)
 
