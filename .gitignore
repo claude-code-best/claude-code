@@ -59,3 +59,4 @@ credentials.json
 
 # E2E visual reports
 artifacts/e2e/
+artifacts/architecture/
