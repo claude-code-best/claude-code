@@ -55,7 +55,11 @@ import {
   refreshPolicyLimits,
   waitForPolicyLimitsToLoad,
 } from './services/policyLimits/index.js';
-import { loadRemoteManagedSettings, refreshRemoteManagedSettings } from './services/remoteManagedSettings/index.js';
+import {
+  loadRemoteManagedSettings,
+  refreshRemoteManagedSettings,
+  withManagedSettingsTerminal,
+} from './services/remoteManagedSettings/index.js';
 import type { ToolInputJSONSchema } from './Tool.js';
 import {
   createSyntheticOutputTool,
@@ -2706,7 +2710,7 @@ async function run(): Promise<CommanderCommand> {
         }
 
         const { createRoot } = await import('@anthropic/ink');
-        root = await createRoot(ctx.renderOptions);
+        root = await withManagedSettingsTerminal(() => createRoot(ctx.renderOptions));
 
         // Log startup time now, before any blocking dialog renders. Logging
         // from REPL's first render (the old location) included however long

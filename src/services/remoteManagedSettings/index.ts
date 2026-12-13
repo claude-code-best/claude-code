@@ -48,6 +48,8 @@ import {
   RemoteManagedSettingsResponseSchema,
 } from './types.js'
 
+export { withManagedSettingsTerminal } from './securityCheck.jsx'
+
 // Constants
 const SETTINGS_TIMEOUT_MS = 10000 // 10 seconds for settings fetch
 const DEFAULT_MAX_RETRIES = 5
