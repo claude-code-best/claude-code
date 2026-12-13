@@ -1,5 +1,12 @@
 // biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
 import { feature } from 'bun:bundle';
+import { type Dialog, canRestoreInterruptedPrompt, cancelTarget, resolveFocus } from '../core/repl/interaction.js';
+import { type RequestMetrics, summarizeRequests } from '../core/repl/metrics.js';
+import { appendTranscript, isConnectivityFailure, recentMessages, relayText } from '../core/repl/transcript.js';
+import { AnimatedTerminalTitle } from './repl/AnimatedTerminalTitle.js';
+import { TranscriptModeFooter, TranscriptSearchBar } from './repl/TranscriptControls.js';
+import { encodeRemoteInput } from './repl/remoteInput.js';
+import { resumeFromLog } from './repl/sessionResume.js';
 import { spawnSync } from 'child_process';
 import {
   snapshotOutputTokensForTurn,
@@ -10,41 +17,21 @@ import {
 } from '../bootstrap/state.js';
 import { parseTokenBudget } from '../utils/tokenBudget.js';
 import { count } from '../utils/array.js';
-import { dirname, join } from 'path';
+import { join } from 'path';
 import { tmpdir } from 'os';
-import figures from 'figures';
 // eslint-disable-next-line custom-rules/prefer-use-keybindings -- / n N Esc [ v are bare letters in transcript modal context, same class as g/G/j/k in ScrollKeybindingHandler
 import { useInput } from '@anthropic/ink';
-import { useSearchInput } from '../hooks/useSearchInput.js';
 import { useTerminalSize } from '../hooks/useTerminalSize.js';
 import { useSearchHighlight } from '@anthropic/ink';
 import type { JumpHandle } from '../components/VirtualMessageList.js';
 import { renderMessagesToPlainText } from '../utils/exportRenderer.js';
 import { openFileInExternalEditor } from '../utils/editor.js';
 import { writeFile } from 'fs/promises';
-import {
-  type TabStatusKind,
-  Box,
-  Text,
-  useStdin,
-  useTheme,
-  useTerminalFocus,
-  useTerminalTitle,
-  useTabStatus,
-} from '@anthropic/ink';
+import { type TabStatusKind, Box, Text, useStdin, useTheme, useTerminalFocus, useTabStatus } from '@anthropic/ink';
 import { CostThresholdDialog } from '../components/CostThresholdDialog.js';
 import { IdleReturnDialog } from '../components/IdleReturnDialog.js';
 import * as React from 'react';
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useCallback,
-  useDeferredValue,
-  useLayoutEffect,
-  type RefObject,
-} from 'react';
+import { useEffect, useMemo, useRef, useState, useCallback, useDeferredValue, useLayoutEffect } from 'react';
 import { useNotifications } from '../context/notifications.js';
 import { sendNotification } from '../services/notifier.js';
 import { startPreventSleep, stopPreventSleep } from '../services/preventSleep.js';
@@ -60,8 +47,6 @@ import {
   getOriginalCwd,
   getProjectRoot,
   getSessionId,
-  switchSession,
-  setCostStateForRestore,
   getTurnHookDurationMs,
   getTurnHookCount,
   resetTurnHookDuration,
@@ -72,7 +57,7 @@ import {
   getTurnClassifierCount,
   resetTurnClassifierDuration,
 } from '../bootstrap/state.js';
-import { asSessionId, asAgentId } from '../types/ids.js';
+import { asAgentId } from '../types/ids.js';
 import { logForDebugging } from '../utils/debug.js';
 import { QueryGuard } from '../utils/QueryGuard.js';
 import { isEnvTruthy } from '../utils/envUtils.js';
@@ -147,7 +132,7 @@ import { buildEffectiveSystemPrompt } from '../utils/systemPrompt.js';
 import { getSystemContext, getUserContext } from '../context.js';
 import { getMemoryFiles } from '../utils/claudemd.js';
 import { startBackgroundHousekeeping } from '../utils/backgroundHousekeeping.js';
-import { getTotalCost, saveCurrentSessionCosts, resetCostState, getStoredSessionCosts } from '../cost-tracker.js';
+import { getTotalCost } from '../cost-tracker.js';
 import { useCostSummary } from '../costHook.js';
 import { useFpsMetrics } from '../context/fpsMetrics.js';
 import { useAfterFirstRender } from '../hooks/useAfterFirstRender.js';
@@ -159,7 +144,6 @@ import { useApiKeyVerification } from '../hooks/useApiKeyVerification.js';
 import { GlobalKeybindingHandlers } from '../hooks/useGlobalKeybindings.js';
 import { CommandKeybindingHandlers } from '../hooks/useCommandKeybindings.js';
 import { KeybindingSetup } from '../keybindings/KeybindingProviderSetup.js';
-import { useShortcutDisplay } from '../keybindings/useShortcutDisplay.js';
 import { getShortcutDisplay } from '../keybindings/shortcutFormat.js';
 import { CancelRequestHandler } from '../hooks/useCancelRequest.js';
 import { useBackgroundTaskNavigation } from '../hooks/useBackgroundTaskNavigation.js';
@@ -283,8 +267,6 @@ import { maybeMarkProjectOnboardingComplete } from '../projectOnboardingState.js
 import type { MCPServerConnection } from '../services/mcp/types.js';
 import type { ScopedMcpServerConfig } from '../services/mcp/types.js';
 import { randomUUID, type UUID } from 'crypto';
-import { processSessionStartHooks } from '../utils/sessionStart.js';
-import { executeSessionEndHooks, getSessionEndHookTimeoutMs } from '../utils/hooks.js';
 import { type IDESelection, useIdeSelection } from '../hooks/useIdeSelection.js';
 import { getTools, assembleToolPool } from '../tools.js';
 import type { AgentDefinition } from '@claude-code-best/builtin-tools/tools/AgentTool/loadAgentsDir.js';
@@ -296,20 +278,14 @@ import type { ContentBlockParam, ContentBlock, ImageBlockParam } from '@anthropi
 import type { ProcessUserInputContext } from '../utils/processUserInput/processUserInput.js';
 import type { PastedContent } from '../utils/config.js';
 import type { InternalPermissionMode } from '../types/permissions.js';
-import { copyPlanForFork, copyPlanForResume, getPlanSlug, setPlanSlug } from '../utils/plans.js';
+import { getPlanSlug, setPlanSlug } from '../utils/plans.js';
 import {
-  clearSessionMetadata,
-  resetSessionFilePointer,
-  adoptResumedSessionFile,
   removeTranscriptMessage,
-  restoreSessionMetadata,
   getCurrentSessionTitle,
   isEphemeralToolProgress,
   isLoggableMessage,
-  saveWorktreeState,
   getAgentTranscript,
 } from '../utils/sessionStorage.js';
-import { deserializeMessages } from '../utils/conversationRecovery.js';
 import { extractReadFilesFromMessages, extractBashToolsFromMessages } from '../utils/queryHelpers.js';
 import { resetMicrocompactState } from '../services/compact/microCompact.js';
 import { runPostCompactCleanup, registerCompactCleanup } from '../services/compact/postCompactCleanup.js';
@@ -327,20 +303,12 @@ import {
   type FileHistoryState,
   fileHistoryRewind,
   type FileHistorySnapshot,
-  copyFileHistoryForResume,
   fileHistoryEnabled,
   fileHistoryHasAnyChanges,
 } from '../utils/fileHistory.js';
 import { type AttributionState, incrementPromptCount } from '../utils/commitAttribution.js';
 import { recordAttributionSnapshot } from '../utils/sessionStorage.js';
-import {
-  computeStandaloneAgentContext,
-  restoreAgentFromSession,
-  restoreSessionStateFromLog,
-  restoreWorktreeForResume,
-  exitRestoredWorktree,
-} from '../utils/sessionRestore.js';
-import { isBgSession, updateSessionName, updateSessionActivity } from '../utils/concurrentSessions.js';
+import { isBgSession, updateSessionActivity } from '../utils/concurrentSessions.js';
 import { isInProcessTeammateTask, type InProcessTeammateTaskState } from '../tasks/InProcessTeammateTask/types.js';
 import { restoreRemoteAgentTasks } from '../tasks/RemoteAgentTask/RemoteAgentTask.js';
 import { BackgroundAgentSelector } from '../components/tasks/BackgroundAgentSelector.js';
@@ -489,7 +457,6 @@ import { launchUltraplan } from '../commands/ultraplan.js';
 // Session manager removed - using AppState now
 import type { RemoteSessionConfig } from '../remote/RemoteSessionManager.js';
 import { REMOTE_SAFE_COMMANDS } from '../commands.js';
-import type { RemoteMessageContent } from '../utils/teleport/api.js';
 import { FullscreenLayout, useUnseenDivider, computeUnseenDivider } from '../components/FullscreenLayout.js';
 import { isFullscreenEnvEnabled, maybeGetTmuxMouseHint, isMouseTrackingEnabled } from '../utils/fullscreen.js';
 import { AlternateScreen } from '@anthropic/ink';
@@ -519,251 +486,6 @@ const HISTORY_STUB = { maybeLoadOlder: (_: ScrollBoxHandle) => {} };
 // up to read the start → start typing → before this fix, snapped to bottom.
 // https://anthropic.slack.com/archives/C07VBSHV7EV/p1773545449871739
 const RECENT_SCROLL_REPIN_WINDOW_MS = 3000;
-
-// Use LRU cache to prevent unbounded memory growth
-// 100 files should be sufficient for most coding sessions while preventing
-// memory issues when working across many files in large projects
-
-function median(values: number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 0 ? Math.round((sorted[mid - 1]! + sorted[mid]!) / 2) : sorted[mid]!;
-}
-
-/**
- * Small component to display transcript mode footer with dynamic keybinding.
- * Must be rendered inside KeybindingSetup to access keybinding context.
- */
-function TranscriptModeFooter({
-  showAllInTranscript,
-  virtualScroll,
-  searchBadge,
-  suppressShowAll = false,
-  status,
-}: {
-  showAllInTranscript: boolean;
-  virtualScroll: boolean;
-  /** Minimap while navigating a closed-bar search. Shows n/N hints +
-   *  right-aligned count instead of scroll hints. */
-  searchBadge?: { current: number; count: number };
-  /** Hide the ctrl+e hint. The [ dump path shares this footer with
-   *  env-opted dump (CLAUDE_CODE_NO_FLICKER=0 / DISABLE_VIRTUAL_SCROLL=1),
-   *  but ctrl+e only works in the env case — useGlobalKeybindings.tsx
-   *  gates on !virtualScrollActive which is env-derived, doesn't know
-   *  [ happened. */
-  suppressShowAll?: boolean;
-  /** Transient status (v-for-editor progress). Notifications render inside
-   *  PromptInput which isn't mounted in transcript — addNotification queues
-   *  but nothing draws it. */
-  status?: string;
-}): React.ReactNode {
-  const toggleShortcut = useShortcutDisplay('app:toggleTranscript', 'Global', 'ctrl+o');
-  const showAllShortcut = useShortcutDisplay('transcript:toggleShowAll', 'Transcript', 'ctrl+e');
-  return (
-    <Box
-      noSelect
-      alignItems="center"
-      alignSelf="center"
-      borderTopDimColor
-      borderBottom={false}
-      borderLeft={false}
-      borderRight={false}
-      borderStyle="single"
-      marginTop={1}
-      paddingLeft={2}
-      width="100%"
-    >
-      <Text dimColor>
-        Showing detailed transcript · {toggleShortcut} to toggle
-        {searchBadge
-          ? ' · n/N to navigate'
-          : virtualScroll
-            ? ` · ${figures.arrowUp}${figures.arrowDown} scroll · home/end top/bottom`
-            : suppressShowAll
-              ? ''
-              : ` · ${showAllShortcut} to ${showAllInTranscript ? 'collapse' : 'show all'}`}
-      </Text>
-      {status ? (
-        // v-for-editor render progress — transient, preempts the search
-        // badge since the user just pressed v and wants to see what's
-        // happening. Clears after 4s.
-        <>
-          <Box flexGrow={1} />
-          <Text>{status} </Text>
-        </>
-      ) : searchBadge ? (
-        // Engine-counted — close enough for a rough location hint. May
-        // drift from render-count for ghost/phantom messages.
-        <>
-          <Box flexGrow={1} />
-          <Text dimColor>
-            {searchBadge.current}/{searchBadge.count}
-            {'  '}
-          </Text>
-        </>
-      ) : null}
-    </Box>
-  );
-}
-
-/** less-style / bar. 1-row, same border-top styling as TranscriptModeFooter
- *  so swapping them in the bottom slot doesn't shift ScrollBox height.
- *  useSearchInput handles readline editing; we report query changes and
- *  render the counter. Incremental — re-search + highlight per keystroke. */
-function TranscriptSearchBar({
-  jumpRef,
-  count,
-  current,
-  onClose,
-  onCancel,
-  setHighlight,
-  initialQuery,
-}: {
-  jumpRef: RefObject<JumpHandle | null>;
-  count: number;
-  current: number;
-  /** Enter — commit. Query persists for n/N. */
-  onClose: (lastQuery: string) => void;
-  /** Esc/ctrl+c/ctrl+g — undo to pre-/ state. */
-  onCancel: () => void;
-  setHighlight: (query: string) => void;
-  // Seed with the previous query (less: / shows last pattern). Mount-fire
-  // of the effect re-scans with the same query — idempotent (same matches,
-  // nearest-ptr, same highlights). User can edit or clear.
-  initialQuery: string;
-}): React.ReactNode {
-  const { query, cursorOffset } = useSearchInput({
-    isActive: true,
-    initialQuery,
-    onExit: () => onClose(query),
-    onCancel,
-  });
-  // Index warm-up runs before the query effect so it measures the real
-  // cost — otherwise setSearchQuery fills the cache first and warm
-  // reports ~0ms while the user felt the actual lag.
-  // First / in a transcript session pays the extractSearchText cost.
-  // Subsequent / return 0 immediately (indexWarmed ref in VML).
-  // Transcript is frozen at ctrl+o so the cache stays valid.
-  // Initial 'building' so warmDone is false on mount — the [query] effect
-  // waits for the warm effect's first resolve instead of racing it. With
-  // null initial, warmDone would be true on mount → [query] fires →
-  // setSearchQuery fills cache → warm reports ~0ms while the user felt
-  // the real lag.
-  const [indexStatus, setIndexStatus] = React.useState<'building' | { ms: number } | null>('building');
-  React.useEffect(() => {
-    let alive = true;
-    let hideTimeout: ReturnType<typeof setTimeout> | undefined;
-    const warm = jumpRef.current?.warmSearchIndex;
-    if (!warm) {
-      setIndexStatus(null); // VML not mounted yet — rare, skip indicator
-      return;
-    }
-    setIndexStatus('building');
-    warm().then(ms => {
-      if (!alive) return;
-      // <20ms = imperceptible. No point showing "indexed in 3ms".
-      if (ms < 20) {
-        setIndexStatus(null);
-      } else {
-        setIndexStatus({ ms });
-        hideTimeout = setTimeout(() => alive && setIndexStatus(null), 2000);
-      }
-    });
-    return () => {
-      alive = false;
-      if (hideTimeout) clearTimeout(hideTimeout);
-    };
-  }, [jumpRef]); // mount-only per stable search bar ref
-  // Gate the query effect on warm completion. setHighlight stays instant
-  // (screen-space overlay, no indexing). setSearchQuery (the scan) waits.
-  const warmDone = indexStatus !== 'building';
-  useEffect(() => {
-    if (!warmDone) return;
-    jumpRef.current?.setSearchQuery(query);
-    setHighlight(query);
-  }, [jumpRef, query, setHighlight, warmDone]);
-  const off = cursorOffset;
-  const cursorChar = off < query.length ? query[off] : ' ';
-  return (
-    <Box
-      borderTopDimColor
-      borderBottom={false}
-      borderLeft={false}
-      borderRight={false}
-      borderStyle="single"
-      marginTop={1}
-      paddingLeft={2}
-      width="100%"
-      // applySearchHighlight scans the whole screen buffer. The query
-      // text rendered here IS on screen — /foo matches its own 'foo' in
-      // the bar. With no content matches that's the ONLY visible match →
-      // gets CURRENT → underlined. noSelect makes searchHighlight.ts:76
-      // skip these cells (same exclusion as gutters). You can't text-
-      // select the bar either; it's transient chrome, fine.
-      noSelect
-    >
-      <Text>/</Text>
-      <Text>{query.slice(0, off)}</Text>
-      <Text inverse>{cursorChar}</Text>
-      {off < query.length && <Text>{query.slice(off + 1)}</Text>}
-      <Box flexGrow={1} />
-      {indexStatus === 'building' ? (
-        <Text dimColor>indexing… </Text>
-      ) : indexStatus ? (
-        <Text dimColor>indexed in {indexStatus.ms}ms </Text>
-      ) : count === 0 && query ? (
-        <Text color="error">no matches </Text>
-      ) : count > 0 ? (
-        // Engine-counted (indexOf on extractSearchText). May drift from
-        // render-count for ghost/phantom messages — badge is a rough
-        // location hint. scanElement gives exact per-message positions
-        // but counting ALL would cost ~1-3ms × matched-messages.
-        <Text dimColor>
-          {current}/{count}
-          {'  '}
-        </Text>
-      ) : null}
-    </Box>
-  );
-}
-
-const TITLE_ANIMATION_FRAMES = ['⠂', '⠐'];
-const TITLE_STATIC_PREFIX = '✳';
-const TITLE_ANIMATION_INTERVAL_MS = 960;
-
-/**
- * Sets the terminal tab title, with an animated prefix glyph while a query
- * is running. Isolated from REPL so the 960ms animation tick re-renders only
- * this leaf component (which returns null — pure side-effect) instead of the
- * entire REPL tree. Before extraction, the tick was ~1 REPL render/sec for
- * the duration of every turn, dragging PromptInput and friends along.
- */
-function AnimatedTerminalTitle({
-  isAnimating,
-  title,
-  disabled,
-  noPrefix,
-}: {
-  isAnimating: boolean;
-  title: string;
-  disabled: boolean;
-  noPrefix: boolean;
-}): null {
-  const terminalFocused = useTerminalFocus();
-  const [frame, setFrame] = useState(0);
-  useEffect(() => {
-    if (disabled || noPrefix || !isAnimating || !terminalFocused) return;
-    const interval = setInterval(
-      setFrame => setFrame(f => (f + 1) % TITLE_ANIMATION_FRAMES.length),
-      TITLE_ANIMATION_INTERVAL_MS,
-      setFrame,
-    );
-    return () => clearInterval(interval);
-  }, [disabled, noPrefix, isAnimating, terminalFocused]);
-  const prefix = isAnimating ? (TITLE_ANIMATION_FRAMES[frame] ?? TITLE_STATIC_PREFIX) : TITLE_STATIC_PREFIX;
-  useTerminalTitle(disabled ? null : noPrefix ? title : `${prefix} ${title}`);
-  return null;
-}
 
 export type Props = {
   commands: Command[];
@@ -1145,7 +867,6 @@ export function REPL({
   // only shields the panel while it's mounted; once React commits the
   // unmount, the next ESC reaches onCancel unguarded. This ref closes that
   // race without touching keybinding registration order.
-  const LOCAL_JSX_CLOSE_CANCEL_GRACE_MS = 500;
   const localJSXClosedAtRef = useRef(0);
 
   // Track whether the last turn was user-aborted (Ctrl+C / Escape).
@@ -1258,7 +979,7 @@ export function REPL({
 
   // Ref to track current focusedInputDialog for use in callbacks
   // This avoids stale closures when checking dialog state in timer callbacks
-  const focusedInputDialogRef = React.useRef<ReturnType<typeof getFocusedInputDialog>>(undefined);
+  const focusedInputDialogRef = React.useRef<Dialog | undefined>(undefined);
 
   // How long after the last keystroke before deferred dialogs are shown
   const PROMPT_SUPPRESSION_MS = 1500;
@@ -1617,11 +1338,7 @@ export function REPL({
   // Cap at 500 messages to limit memory double-buffering. The bypass
   // at display-time uses sync messages during streaming and non-loading,
   // so this cap only affects reduced-motion scenarios.
-  const DEFERRED_CAP = 500;
-  const cappedMessages = React.useMemo(
-    () => (messages.length > DEFERRED_CAP ? messages.slice(-DEFERRED_CAP) : messages),
-    [messages],
-  );
+  const cappedMessages = useMemo(() => recentMessages(messages), [messages]);
   const deferredMessages = useDeferredValue(cappedMessages);
   const deferredBehind = messages.length - deferredMessages.length;
   if (deferredBehind > 0) {
@@ -1753,19 +1470,7 @@ export function REPL({
   const compactProgressActiveRef = useRef(false);
   // API performance metrics ref for ant-only spinner display (TTFT/OTPS).
   // Accumulates metrics from all API requests in a turn for P50 aggregation.
-  const apiMetricsRef = useRef<
-    Array<{
-      ttftMs: number;
-      firstTokenTime: number;
-      lastTokenTime: number;
-      responseLengthBaseline: number;
-      // Tracks responseLengthRef at the time of the last content addition.
-      // Updated by both streaming deltas and subagent message content.
-      // lastTokenTime is also updated at the same time, so the OTPS
-      // denominator correctly includes subagent processing time.
-      endResponseLength: number;
-    }>
-  >([]);
+  const apiMetricsRef = useRef<RequestMetrics[]>([]);
   const setResponseLength = useCallback((f: (prev: number) => number) => {
     const prev = responseLengthRef.current;
     responseLengthRef.current = f(prev);
@@ -2120,233 +1825,6 @@ export function REPL({
     })),
   );
 
-  const resume = useCallback(
-    async (sessionId: UUID, log: LogOption, entrypoint: ResumeEntrypoint) => {
-      const resumeStart = performance.now();
-      try {
-        // Deserialize messages to properly clean up the conversation
-        // This filters unresolved tool uses and adds a synthetic assistant message if needed
-        const messages = deserializeMessages(log.messages);
-
-        // Match coordinator/normal mode to the resumed session
-        if (feature('COORDINATOR_MODE')) {
-          /* eslint-disable @typescript-eslint/no-require-imports */
-          const coordinatorModule =
-            require('../coordinator/coordinatorMode.js') as typeof import('../coordinator/coordinatorMode.js');
-          /* eslint-enable @typescript-eslint/no-require-imports */
-          const warning = coordinatorModule.matchSessionMode(log.mode);
-          if (warning) {
-            // Re-derive agent definitions after mode switch so built-in agents
-            // reflect the new coordinator/normal mode
-            /* eslint-disable @typescript-eslint/no-require-imports */
-            const { getAgentDefinitionsWithOverrides, getActiveAgentsFromList } =
-              require('@claude-code-best/builtin-tools/tools/AgentTool/loadAgentsDir.js') as typeof import('@claude-code-best/builtin-tools/tools/AgentTool/loadAgentsDir.js');
-            /* eslint-enable @typescript-eslint/no-require-imports */
-            getAgentDefinitionsWithOverrides.cache.clear?.();
-            const freshAgentDefs = await getAgentDefinitionsWithOverrides(getOriginalCwd());
-
-            setAppState(prev => ({
-              ...prev,
-              agentDefinitions: {
-                ...freshAgentDefs,
-                allAgents: freshAgentDefs.allAgents,
-                activeAgents: getActiveAgentsFromList(freshAgentDefs.allAgents),
-              },
-            }));
-            messages.push(createSystemMessage(warning, 'warning'));
-          }
-        }
-
-        // Fire SessionEnd hooks for the current session before starting the
-        // resumed one, mirroring the /clear flow in conversation.ts.
-        const sessionEndTimeoutMs = getSessionEndHookTimeoutMs();
-        await executeSessionEndHooks('resume', {
-          getAppState: () => store.getState(),
-          setAppState,
-          signal: AbortSignal.timeout(sessionEndTimeoutMs),
-          timeoutMs: sessionEndTimeoutMs,
-        });
-
-        // Process session start hooks for resume
-        const hookMessages = await processSessionStartHooks('resume', {
-          sessionId,
-          agentType: mainThreadAgentDefinition?.agentType,
-          model: mainLoopModel,
-        });
-
-        // Append hook messages to the conversation
-        messages.push(...hookMessages);
-        // For forks, generate a new plan slug and copy the plan content so the
-        // original and forked sessions don't clobber each other's plan files.
-        // For regular resumes, reuse the original session's plan slug.
-        if (entrypoint === 'fork') {
-          void copyPlanForFork(log, asSessionId(sessionId));
-        } else {
-          void copyPlanForResume(log, asSessionId(sessionId));
-        }
-
-        // Restore file history and attribution state from the resumed conversation
-        restoreSessionStateFromLog(log, setAppState);
-        if (log.fileHistorySnapshots) {
-          void copyFileHistoryForResume(log);
-        }
-
-        // Restore agent setting from the resumed conversation
-        // Always reset to the new session's values (or clear if none),
-        // matching the standaloneAgentContext pattern below
-        const { agentDefinition: restoredAgent } = restoreAgentFromSession(
-          log.agentSetting,
-          initialMainThreadAgentDefinition,
-          agentDefinitions,
-        );
-        setMainThreadAgentDefinition(restoredAgent);
-        setAppState(prev => ({ ...prev, agent: restoredAgent?.agentType }));
-
-        // Restore standalone agent context from the resumed conversation
-        // Always reset to the new session's values (or clear if none)
-        setAppState(prev => ({
-          ...prev,
-          standaloneAgentContext: computeStandaloneAgentContext(log.agentName, log.agentColor),
-        }));
-        void updateSessionName(log.agentName);
-
-        // Restore read file state from the message history
-        restoreReadFileState(messages, log.projectPath ?? getOriginalCwd());
-
-        // Clear any active loading state (no queryId since we're not in a query)
-        resetLoadingState();
-        setAbortController(null);
-
-        setConversationId(sessionId);
-
-        // Get target session's costs BEFORE saving current session
-        // (saveCurrentSessionCosts overwrites the config, so we need to read first)
-        const targetSessionCosts = getStoredSessionCosts(sessionId);
-
-        // Save current session's costs before switching to avoid losing accumulated costs
-        saveCurrentSessionCosts();
-
-        // Reset cost state for clean slate before restoring target session
-        resetCostState();
-
-        // Switch session (id + project dir atomically). fullPath may point to
-        // a different project (cross-worktree, /branch); null derives from
-        // current originalCwd.
-        switchSession(asSessionId(sessionId), log.fullPath ? dirname(log.fullPath) : null);
-        // Rename asciicast recording to match the resumed session ID
-        const { renameRecordingForSession } = await import('../utils/asciicast.js');
-        await renameRecordingForSession();
-        await resetSessionFilePointer();
-
-        // Clear then restore session metadata so it's re-appended on exit via
-        // reAppendSessionMetadata. clearSessionMetadata must be called first:
-        // restoreSessionMetadata only sets-if-truthy, so without the clear,
-        // a session without an agent name would inherit the previous session's
-        // cached name and write it to the wrong transcript on first message.
-        clearSessionMetadata();
-        restoreSessionMetadata(log);
-
-        // Hydrate goal state from the resumed session's transcript
-        if (feature('GOAL') && log.goal) {
-          const { hydrateGoalFromTranscript } =
-            require('../services/goal/goalStorage.js') as typeof import('../services/goal/goalStorage.js');
-          const goalsMap = new Map<UUID, import('../types/logs.js').GoalState>();
-          goalsMap.set(sessionId as UUID, log.goal);
-          hydrateGoalFromTranscript(goalsMap, sessionId as UUID);
-        }
-
-        // Resumed sessions shouldn't re-title from mid-conversation context
-        // (same reasoning as the useRef seed), and the previous session's
-        // Haiku title shouldn't carry over.
-        haikuTitleAttemptedRef.current = true;
-        setHaikuTitle(undefined);
-
-        // Exit any worktree a prior /resume entered, then cd into the one
-        // this session was in. Without the exit, resuming from worktree B
-        // to non-worktree C leaves cwd/currentWorktreeSession stale;
-        // resuming B→C where C is also a worktree fails entirely
-        // (getCurrentWorktreeSession guard blocks the switch).
-        //
-        // Skipped for /branch: forkLog doesn't carry worktreeSession, so
-        // this would kick the user out of a worktree they're still working
-        // in. Same fork skip as processResumedConversation for the adopt —
-        // fork materializes its own file via recordTranscript on REPL mount.
-        if (entrypoint !== 'fork') {
-          exitRestoredWorktree();
-          restoreWorktreeForResume(log.worktreeSession);
-          adoptResumedSessionFile();
-          void restoreRemoteAgentTasks({
-            abortController: new AbortController(),
-            getAppState: () => store.getState(),
-            setAppState,
-          });
-        } else {
-          // Fork: same re-persist as /clear (conversation.ts). The clear
-          // above wiped currentSessionWorktree, forkLog doesn't carry it,
-          // and the process is still in the same worktree.
-          const ws = getCurrentWorktreeSession();
-          if (ws) saveWorktreeState(ws);
-        }
-
-        // Persist the current mode so future resumes know what mode this session was in
-        if (feature('COORDINATOR_MODE')) {
-          /* eslint-disable @typescript-eslint/no-require-imports */
-          const { saveMode } = require('../utils/sessionStorage.js');
-          const { isCoordinatorMode } =
-            require('../coordinator/coordinatorMode.js') as typeof import('../coordinator/coordinatorMode.js');
-          /* eslint-enable @typescript-eslint/no-require-imports */
-          saveMode(isCoordinatorMode() ? 'coordinator' : 'normal');
-        }
-
-        // Restore target session's costs from the data we read earlier
-        if (targetSessionCosts) {
-          setCostStateForRestore(targetSessionCosts);
-        }
-
-        // Reconstruct replacement state for the resumed session. Runs after
-        // setSessionId so any NEW replacements post-resume write to the
-        // resumed session's tool-results dir. Gated on ref.current: the
-        // initial mount already read the feature flag, so we don't re-read
-        // it here (mid-session flag flips stay unobservable in both
-        // directions).
-        //
-        // Skipped for in-session /branch: the existing ref is already correct
-        // (branch preserves tool_use_ids), so there's no need to reconstruct.
-        // createFork() does write content-replacement entries to the forked
-        // JSONL with the fork's sessionId, so `claude -r {forkId}` also works.
-        if (contentReplacementStateRef.current && entrypoint !== 'fork') {
-          contentReplacementStateRef.current = reconstructContentReplacementState(
-            messages,
-            log.contentReplacements ?? [],
-          );
-        }
-
-        // Reset messages to the provided initial messages
-        // Use a callback to ensure we're not dependent on stale state
-        setMessages(() => messages);
-
-        // Clear any active tool JSX
-        setToolJSX(null);
-
-        // Clear input to ensure no residual state
-        setInputValue('');
-
-        logEvent('tengu_session_resumed', {
-          entrypoint: entrypoint as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-          success: true,
-          resume_duration_ms: Math.round(performance.now() - resumeStart),
-        });
-      } catch (error) {
-        logEvent('tengu_session_resumed', {
-          entrypoint: entrypoint as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-          success: false,
-        });
-        throw error;
-      }
-    },
-    [resetLoadingState, setAppState],
-  );
-
   // Lazy init: useRef(createX()) would call createX on every render and
   // discard the result. LRUCache construction inside FileStateCache is
   // expensive (~170ms), so we use useState's lazy initializer to create
@@ -2375,6 +1853,74 @@ export function REPL({
       bashTools.current.add(tool);
     }
   }, []);
+
+  const resume = useCallback(
+    async (sessionId: UUID, log: LogOption, entrypoint: ResumeEntrypoint) => {
+      const resumeStart = performance.now();
+      try {
+        await resumeFromLog(
+          { sessionId, log, mode: entrypoint === 'fork' ? 'fork' : 'resume' },
+          {
+            getAppState: () => store.getState(),
+            setAppState,
+            initialAgent: initialMainThreadAgentDefinition,
+            currentAgent: mainThreadAgentDefinition,
+            model: mainLoopModel,
+            restoreContext(agent, messages, cwd) {
+              setMainThreadAgentDefinition(agent);
+              restoreReadFileState(messages, cwd);
+              resetLoadingState();
+              setAbortController(null);
+              setConversationId(sessionId);
+            },
+            resetTitle() {
+              haikuTitleAttemptedRef.current = true;
+              setHaikuTitle(undefined);
+            },
+            restoreReplacements(messages) {
+              if (contentReplacementStateRef.current) {
+                contentReplacementStateRef.current = reconstructContentReplacementState(
+                  messages,
+                  log.contentReplacements ?? [],
+                );
+              }
+            },
+            display(messages) {
+              setMessages(() => messages);
+              setToolJSX(null);
+              setInputValue('');
+            },
+          },
+        );
+
+        logEvent('tengu_session_resumed', {
+          entrypoint: entrypoint as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
+          success: true,
+          resume_duration_ms: Math.round(performance.now() - resumeStart),
+        });
+      } catch (error) {
+        logEvent('tengu_session_resumed', {
+          entrypoint: entrypoint as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
+          success: false,
+        });
+        throw error;
+      }
+    },
+    [
+      store,
+      setAppState,
+      initialMainThreadAgentDefinition,
+      mainThreadAgentDefinition,
+      mainLoopModel,
+      restoreReadFileState,
+      resetLoadingState,
+      setAbortController,
+      contentReplacementStateRef,
+      setMessages,
+      setToolJSX,
+      setInputValue,
+    ],
+  );
 
   // Extract read file state from initialMessages on mount
   // This handles CLI flag resume (--resume-session) and ResumeConversation screen
@@ -2405,105 +1951,32 @@ export function REPL({
   const [exitFlow, setExitFlow] = useState<React.ReactNode>(null);
   const [isExiting, setIsExiting] = useState(false);
 
-  // Calculate if cost dialog should be shown
-  const showingCostDialog = !isLoading && showCostDialog;
-
-  // Determine which dialog should have focus (if any)
-  // Permission and interactive dialogs can show even when toolJSX is set,
-  // as long as shouldContinueAnimation is true. This prevents deadlocks when
-  // agents set background hints while waiting for user interaction.
-  function getFocusedInputDialog():
-    | 'message-selector'
-    | 'sandbox-permission'
-    | 'tool-permission'
-    | 'prompt'
-    | 'worker-sandbox-permission'
-    | 'elicitation'
-    | 'cost'
-    | 'idle-return'
-    | 'init-onboarding'
-    | 'ide-onboarding'
-    | 'model-switch'
-    | 'undercover-callout'
-    | 'effort-callout'
-    | 'remote-callout'
-    | 'lsp-recommendation'
-    | 'plugin-hint'
-    | 'search-extra-tools-hint'
-    | 'desktop-upsell'
-    | 'ultraplan-choice'
-    | 'ultraplan-launch'
-    | undefined {
-    // Exit states always take precedence
-    if (isExiting || exitFlow) return undefined;
-
-    // High priority dialogs (always show regardless of typing)
-    if (isMessageSelectorVisible) return 'message-selector';
-
-    // Suppress interrupt dialogs while user is actively typing
-    if (isPromptInputActive) return undefined;
-
-    if (sandboxPermissionRequestQueue[0]) return 'sandbox-permission';
-
-    // Permission/interactive dialogs (show unless blocked by toolJSX)
-    const allowDialogsWithAnimation = !toolJSX || toolJSX.shouldContinueAnimation;
-
-    if (allowDialogsWithAnimation && toolUseConfirmQueue[0]) return 'tool-permission';
-    if (allowDialogsWithAnimation && promptQueue[0]) return 'prompt';
-    // Worker sandbox permission prompts (network access) from swarm workers
-    if (allowDialogsWithAnimation && workerSandboxPermissions.queue[0]) return 'worker-sandbox-permission';
-    if (allowDialogsWithAnimation && elicitation.queue[0]) return 'elicitation';
-    if (allowDialogsWithAnimation && showingCostDialog) return 'cost';
-    if (allowDialogsWithAnimation && idleReturnPending) return 'idle-return';
-
-    if (feature('ULTRAPLAN') && allowDialogsWithAnimation && !isLoading && ultraplanPendingChoice)
-      return 'ultraplan-choice';
-
-    if (feature('ULTRAPLAN') && allowDialogsWithAnimation && !isLoading && ultraplanLaunchPending)
-      return 'ultraplan-launch';
-
-    // Onboarding dialogs (special conditions)
-    if (allowDialogsWithAnimation && showIdeOnboarding) return 'ide-onboarding';
-
-    // Model switch callout (ant-only, eliminated from external builds)
-    if (process.env.USER_TYPE === 'ant' && allowDialogsWithAnimation && showModelSwitchCallout) return 'model-switch';
-
-    // Undercover auto-enable explainer (ant-only, eliminated from external builds)
-    if (process.env.USER_TYPE === 'ant' && allowDialogsWithAnimation && showUndercoverCallout)
-      return 'undercover-callout';
-
-    // Effort callout (shown once for Opus 4.6 users when effort is enabled)
-    if (allowDialogsWithAnimation && showEffortCallout) return 'effort-callout';
-
-    // Remote callout (shown once before first bridge enable)
-    if (allowDialogsWithAnimation && showRemoteCallout) return 'remote-callout';
-
-    // LSP plugin recommendation (lowest priority - non-blocking suggestion)
-    if (allowDialogsWithAnimation && lspRecommendation) return 'lsp-recommendation';
-
-    // Plugin hint from CLI/SDK stderr (same priority band as LSP rec)
-    if (allowDialogsWithAnimation && hintRecommendation) return 'plugin-hint';
-
-    // Tool search hint (discovered tools relevant to current query)
-    if (allowDialogsWithAnimation && searchExtraToolsHint.visible) return 'search-extra-tools-hint';
-
-    // Desktop app upsell (max 3 launches, lowest priority)
-    if (allowDialogsWithAnimation && showDesktopUpsellStartup) return 'desktop-upsell';
-
-    return undefined;
-  }
-
-  const focusedInputDialog = getFocusedInputDialog();
-
-  // True when permission prompts exist but are hidden because the user is typing
-  const hasSuppressedDialogs =
-    isPromptInputActive &&
-    (sandboxPermissionRequestQueue[0] ||
-      toolUseConfirmQueue[0] ||
-      promptQueue[0] ||
-      workerSandboxPermissions.queue[0] ||
-      elicitation.queue[0] ||
-      showingCostDialog);
+  const { focusedInputDialog, hasSuppressedDialogs } = resolveFocus({
+    exiting: isExiting || Boolean(exitFlow),
+    typing: isPromptInputActive,
+    blockingPanel: Boolean(toolJSX && !toolJSX.shouldContinueAnimation),
+    pending: {
+      'message-selector': isMessageSelectorVisible,
+      'sandbox-permission': Boolean(sandboxPermissionRequestQueue[0]),
+      'tool-permission': Boolean(toolUseConfirmQueue[0]),
+      prompt: Boolean(promptQueue[0]),
+      'worker-sandbox-permission': Boolean(workerSandboxPermissions.queue[0]),
+      elicitation: Boolean(elicitation.queue[0]),
+      cost: !isLoading && showCostDialog,
+      'idle-return': Boolean(idleReturnPending),
+      'ultraplan-choice': feature('ULTRAPLAN') ? !isLoading && Boolean(ultraplanPendingChoice) : false,
+      'ultraplan-launch': feature('ULTRAPLAN') ? !isLoading && Boolean(ultraplanLaunchPending) : false,
+      'ide-onboarding': showIdeOnboarding,
+      'model-switch': process.env.USER_TYPE === 'ant' && showModelSwitchCallout,
+      'undercover-callout': process.env.USER_TYPE === 'ant' && showUndercoverCallout,
+      'effort-callout': showEffortCallout,
+      'remote-callout': showRemoteCallout,
+      'lsp-recommendation': Boolean(lspRecommendation),
+      'plugin-hint': Boolean(hintRecommendation),
+      'search-extra-tools-hint': searchExtraToolsHint.visible,
+      'desktop-upsell': showDesktopUpsellStartup,
+    },
+  });
 
   // Keep ref in sync so timer callbacks can read the current value
   focusedInputDialogRef.current = focusedInputDialog;
@@ -2545,23 +2018,9 @@ export function REPL({
   }, [focusedInputDialog, repinScroll]);
 
   function onCancel() {
-    if (focusedInputDialog === 'elicitation') {
-      // Elicitation dialog handles its own Escape, and closing it shouldn't affect any loading state.
-      return;
-    }
-
-    // Grace-period guard: if a local-jsx panel (e.g. /workflows) was just
-    // dismissed via ESC, swallow the same / immediately-following ESC so it
-    // doesn't fall through to abortController.abort('user-cancel') and kill
-    // the in-flight Workflow tool. Single-press ESC closes the panel
-    // (handled by the panel's own useInput → onDone → setToolJSX); the
-    // chat:cancel keybinding's isActive gate shields while the panel is
-    // mounted but not in the React commit window right after unmount.
-    // Reset the stamp so a later, deliberate ESC still cancels normally.
-    if (
-      localJSXClosedAtRef.current !== 0 &&
-      Date.now() - localJSXClosedAtRef.current < LOCAL_JSX_CLOSE_CANCEL_GRACE_MS
-    ) {
+    const target = cancelTarget(focusedInputDialog, localJSXClosedAtRef.current, Date.now(), activeRemote.isRemoteMode);
+    if (target === 'handled-by-dialog') return;
+    if (target === 'consume-escape') {
       localJSXClosedAtRef.current = 0;
       logForDebugging('[onCancel] suppressed: local-jsx panel just dismissed');
       return;
@@ -2613,18 +2072,18 @@ export function REPL({
       snapshotOutputTokensForTurn(null);
     }
 
-    if (focusedInputDialog === 'tool-permission') {
+    if (target === 'tool-permission') {
       // Tool use confirm handles the abort signal itself
       toolUseConfirmQueue[0]?.onAbort();
       setToolUseConfirmQueue([]);
-    } else if (focusedInputDialog === 'prompt') {
+    } else if (target === 'prompt') {
       // Reject all pending prompts and clear the queue
       for (const item of promptQueue) {
         item.reject(new Error('Prompt cancelled by user'));
       }
       setPromptQueue([]);
       abortController?.abort('user-cancel');
-    } else if (activeRemote.isRemoteMode) {
+    } else if (target === 'remote') {
       // Remote mode: send interrupt signal to CCR
       activeRemote.cancelRequest();
     } else {
@@ -3167,18 +2626,7 @@ export function REPL({
                 const postBoundary = getMessagesAfterCompactBoundary(old, {
                   includeSnipped: true,
                 });
-                // Hard cap: keep at most 500 messages in fullscreen scrollback
-                // to prevent unbounded memory growth in multi-day sessions.
-                // normalizeMessages/applyGrouping are O(n), and Ink fiber
-                // trees cost ~250KB RSS per message. Without this cap,
-                // scrollback after several compactions can reach thousands
-                // of messages (observed: 13k+, 1GB+ heap).
-                const MAX_FULLSCREEN_SCROLLBACK = 500;
-                const kept =
-                  postBoundary.length > MAX_FULLSCREEN_SCROLLBACK
-                    ? postBoundary.slice(-MAX_FULLSCREEN_SCROLLBACK)
-                    : postBoundary;
-                return [...kept, newMessage];
+                return [...recentMessages(postBoundary), newMessage];
               });
             } else {
               setMessages(() => [newMessage]);
@@ -3190,40 +2638,8 @@ export function REPL({
             if (feature('PROACTIVE') || feature('KAIROS')) {
               proactiveModule?.setContextBlocked(false);
             }
-          } else if (
-            newMessage.type === 'progress' &&
-            isEphemeralToolProgress((newMessage as unknown as { data?: { type?: string } }).data?.type)
-          ) {
-            // Replace the previous ephemeral progress tick for the same tool
-            // call instead of appending. Sleep/Bash emit a tick per second and
-            // only the last one is rendered; appending blows up the messages
-            // array (13k+ observed) and the transcript (120MB of sleep_progress
-            // lines). useLogMessages tracks length, so same-length replacement
-            // also skips the transcript write.
-            // agent_progress / hook_progress / skill_progress are NOT ephemeral
-            // — each carries distinct state the UI needs (e.g. subagent tool
-            // history). Replacing those leaves the AgentTool UI stuck at
-            // "Initializing…" because it renders the full progress trail.
-            setMessages(oldMessages => {
-              const newData = newMessage.data as Record<string, unknown>;
-              // Scan backwards to find the last ephemeral progress with matching
-              // parentToolUseID and type. Previously only checked the last message,
-              // so interleaved non-ephemeral messages caused duplicate progress
-              // entries to accumulate (observed 13k+ entries in sleep-heavy sessions).
-              for (let i = oldMessages.length - 1; i >= 0; i--) {
-                const m = oldMessages[i]!;
-                if (m.type !== 'progress') break;
-                const mData = m.data as Record<string, unknown> | undefined;
-                if (m.parentToolUseID === newMessage.parentToolUseID && mData?.type === newData.type) {
-                  const copy = oldMessages.slice();
-                  copy[i] = newMessage;
-                  return copy;
-                }
-              }
-              return [...oldMessages, newMessage];
-            });
           } else {
-            setMessages(oldMessages => [...oldMessages, newMessage]);
+            setMessages(previous => appendTranscript(previous, newMessage, isEphemeralToolProgress));
           }
           // Block ticks on API errors to prevent tick → error → tick
           // runaway loops (e.g., auth failure, rate limit, blocking limit).
@@ -3246,16 +2662,7 @@ export function REPL({
           ) {
             const assistantText =
               getContentText((newMessage.message?.content ?? '') as string | ContentBlockParam[]) ?? '';
-            const lowerText = assistantText.toLowerCase();
-            const isConnectivityFailure =
-              lowerText.includes('connection error') ||
-              lowerText.includes('fetch failed') ||
-              lowerText.includes('network error') ||
-              lowerText.includes('enotfound') ||
-              lowerText.includes('econnreset') ||
-              lowerText.includes('etimedout');
-
-            if (isConnectivityFailure) {
+            if (isConnectivityFailure(assistantText)) {
               const { getGoal, pauseGoal } =
                 require('../services/goal/goalState.js') as typeof import('../services/goal/goalState.js');
               const { persistCurrentGoal } =
@@ -3274,22 +2681,7 @@ export function REPL({
           }
           // Relay assistant response to master when in slave mode.
           if (feature('UDS_INBOX') && newMessage.type === 'assistant') {
-            // Extract text from content blocks (API format)
-            const msg = newMessage.message as any;
-            const contentBlocks = msg?.content ?? (newMessage as any).content ?? [];
-            const textParts: string[] = [];
-            if (Array.isArray(contentBlocks)) {
-              for (const block of contentBlocks) {
-                if (typeof block === 'string') {
-                  textParts.push(block);
-                } else if (block?.type === 'text' && block.text) {
-                  textParts.push(block.text);
-                }
-              }
-            } else if (typeof contentBlocks === 'string') {
-              textParts.push(contentBlocks);
-            }
-            const text = textParts.join('\n').trim();
+            const text = relayText(newMessage.message?.content ?? newMessage.content);
             if ('isApiErrorMessage' in newMessage && newMessage.isApiErrorMessage) {
               pipeReturnHadErrorRef.current = true;
               relayPipeMessage({
@@ -3550,20 +2942,8 @@ export function REPL({
 
       // Capture ant-only API metrics before resetLoadingState clears the ref.
       // For multi-request turns (tool use loops), compute P50 across all requests.
-      if (process.env.USER_TYPE === 'ant' && apiMetricsRef.current.length > 0) {
-        const entries = apiMetricsRef.current;
-
-        const ttfts = entries.map(e => e.ttftMs);
-        // Compute per-request OTPS using only active streaming time and
-        // streaming-only content. endResponseLength tracks content added by
-        // streaming deltas only, excluding subagent/compaction inflation.
-        const otpsValues = entries.map(e => {
-          const delta = Math.round((e.endResponseLength - e.responseLengthBaseline) / 4);
-          const samplingMs = e.lastTokenTime - e.firstTokenTime;
-          return samplingMs > 0 ? Math.round(delta / (samplingMs / 1000)) : 0;
-        });
-
-        const isMultiRequest = entries.length > 1;
+      const metrics = process.env.USER_TYPE === 'ant' ? summarizeRequests(apiMetricsRef.current) : undefined;
+      if (metrics) {
         const hookMs = getTurnHookDurationMs();
         const hookCount = getTurnHookCount();
         const toolMs = getTurnToolDurationMs();
@@ -3574,9 +2954,7 @@ export function REPL({
         setMessages(prev => [
           ...prev,
           createApiMetricsMessage({
-            ttftMs: isMultiRequest ? median(ttfts) : ttfts[0]!,
-            otps: isMultiRequest ? median(otpsValues) : otpsValues[0]!,
-            isP50: isMultiRequest,
+            ...metrics,
             hookDurationMs: hookMs > 0 ? hookMs : undefined,
             hookCount: hookCount > 0 ? hookCount : undefined,
             turnDurationMs: turnMs > 0 ? turnMs : undefined,
@@ -3810,21 +3188,14 @@ export function REPL({
         // opening the message selector and picking the last message.
         // This runs OUTSIDE the queryGuard.end() check because onCancel calls
         // forceEnd(), which bumps the generation so end() returns false above.
-        // Guards: reason === 'user-cancel' (onCancel/Esc; programmatic aborts
-        // use 'background'/'interrupt' and must not rewind — note abort() with
-        // no args sets reason to a DOMException, not undefined), !isActive (no
-        // newer query started — cancel+resubmit race), empty input (don't
-        // clobber text typed during loading), no queued commands (user queued
-        // B while A was loading → they've moved on, don't restore A; also
-        // avoids removeLastFromHistory removing B's entry instead of A's),
-        // not viewing a teammate (messagesRef is the main conversation — the
-        // old Up-arrow quick-restore had this guard, preserve it).
         if (
-          abortController.signal.reason === 'user-cancel' &&
-          !queryGuard.isActive &&
-          inputValueRef.current === '' &&
-          getCommandQueueLength() === 0 &&
-          !store.getState().viewingAgentTaskId
+          canRestoreInterruptedPrompt({
+            reason: abortController.signal.reason,
+            queryActive: queryGuard.isActive,
+            input: inputValueRef.current,
+            queued: getCommandQueueLength(),
+            viewingAgent: Boolean(store.getState().viewingAgentTaskId),
+          })
         ) {
           const msgs = messagesRef.current;
           const lastUserMsg = msgs.findLast(selectableUserMessagesFilter);
@@ -4303,46 +3674,7 @@ export function REPL({
           })?.type === 'local-jsx'
         )
       ) {
-        // Build content blocks when there are pasted attachments (images)
-        const pastedValues = Object.values(pastedContents);
-        const imageContents = pastedValues.filter(c => c.type === 'image');
-        const imagePasteIds = imageContents.length > 0 ? imageContents.map(c => c.id) : undefined;
-
-        let messageContent: string | ContentBlockParam[] = input.trim();
-        let remoteContent: RemoteMessageContent = input.trim();
-        if (pastedValues.length > 0) {
-          const contentBlocks: ContentBlockParam[] = [];
-          const remoteBlocks: Array<{ type: string; [key: string]: unknown }> = [];
-
-          const trimmedInput = input.trim();
-          if (trimmedInput) {
-            contentBlocks.push({ type: 'text', text: trimmedInput });
-            remoteBlocks.push({ type: 'text', text: trimmedInput });
-          }
-
-          for (const pasted of pastedValues) {
-            if (pasted.type === 'image') {
-              const source = {
-                type: 'base64' as const,
-                media_type: (pasted.mediaType ?? 'image/png') as
-                  | 'image/jpeg'
-                  | 'image/png'
-                  | 'image/gif'
-                  | 'image/webp',
-                data: pasted.content,
-              };
-              contentBlocks.push({ type: 'image', source });
-              remoteBlocks.push({ type: 'image', source });
-            } else {
-              contentBlocks.push({ type: 'text', text: pasted.content });
-              remoteBlocks.push({ type: 'text', text: pasted.content });
-            }
-          }
-
-          messageContent = contentBlocks;
-          remoteContent = remoteBlocks;
-        }
-
+        const { messageContent, remoteContent, imagePasteIds } = encodeRemoteInput(input, pastedContents);
         // Create and add user message to UI
         // Note: empty input already handled by early return above
         const userMessage = createUserMessage({
@@ -4644,7 +3976,7 @@ export function REPL({
           const newPastedContents: Record<number, PastedContent> = {};
           imageBlocks.forEach((block, index) => {
             if (block.source.type === 'base64') {
-              const id = (message.imagePasteIds as number[] | undefined)?.[index] ?? index + 1;
+              const id = message.imagePasteIds?.[index] ?? index + 1;
               newPastedContents[id] = {
                 id,
                 type: 'image',
@@ -5518,8 +4850,8 @@ export function REPL({
   useBackgroundTaskNavigation({
     onOpenBackgroundTasks: isShowingLocalJSXCommand ? undefined : () => setShowBashesDialog(true),
     onTogglePipeSelector: () => {
-      setAppState((prev: any) => {
-        const pIpc = prev.pipeIpc ?? {};
+      setAppState(prev => {
+        const pIpc = getPipeIpc(prev);
         return { ...prev, pipeIpc: { ...pIpc, selectorOpen: !pIpc.selectorOpen } };
       });
     },
@@ -6486,7 +5818,7 @@ export function REPL({
                     <PromptInput
                       debug={debug}
                       ideSelection={ideSelection}
-                      hasSuppressedDialogs={!!hasSuppressedDialogs}
+                      hasSuppressedDialogs={hasSuppressedDialogs}
                       isLocalJSXCommandActive={isShowingLocalJSXCommand}
                       getToolUseContext={getToolUseContext}
                       toolPermissionContext={toolPermissionContext}
