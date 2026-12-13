@@ -11,11 +11,21 @@ import { generate } from 'selfsigned'
 /**
  * Get all LAN IPv4 addresses
  */
-export function getLanIPs(): string[] {
+export function getLanIPs(
+  readInterfaces: typeof networkInterfaces = networkInterfaces,
+): string[] {
+  let nets: ReturnType<typeof networkInterfaces>
+  try {
+    nets = readInterfaces()
+  } catch {
+    // Some containers restrict getifaddrs. Localhost SANs are always added
+    // separately, so the proxy can still start without optional LAN aliases.
+    return []
+  }
+
   const ips: string[] = []
-  const nets = networkInterfaces()
-  for (const name of Object.keys(nets)) {
-    for (const net of nets[name] || []) {
+  for (const addresses of Object.values(nets)) {
+    for (const net of addresses ?? []) {
       // Skip internal (loopback) and non-IPv4 addresses
       if (!net.internal && net.family === 'IPv4') {
         ips.push(net.address)
