@@ -50,11 +50,9 @@ export type PermissionResult =
   | { behavior: 'allow' }
   | { behavior: 'deny'; message?: string }
 
-export type PermissionUpdate = {
-  path: string
-  permission: string
-  [key: string]: unknown
-}
+// PermissionRequest hooks share the same discriminated union as their schema.
+export type PermissionUpdate =
+  import('../../types/permissions.js').PermissionUpdate
 
 // Rewind
 export type RewindFilesResult = {

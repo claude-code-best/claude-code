@@ -13,6 +13,7 @@ import { join } from 'path'
 import { createHash } from 'crypto'
 import { isPipeAlive, getPipesDir } from './pipeTransport.js'
 import type { TcpEndpoint } from './pipeTransport.js'
+import { getErrnoCode } from './errors.js'
 import type { LanAnnounce } from './lanBeacon.js'
 
 // ---------------------------------------------------------------------------
@@ -198,8 +199,8 @@ async function acquireLock(): Promise<void> {
       await writeFile(lockPath, `${process.pid}:${token}`, { flag: 'wx' })
       heldLockToken = token
       return // Lock acquired
-    } catch (err: any) {
-      if (err.code !== 'EEXIST') throw err
+    } catch (err) {
+      if (getErrnoCode(err) !== 'EEXIST') throw err
 
       // Stale-lock recovery. Two triggers, matching the documented contract
       // ("a lock older than LOCK_TIMEOUT_MS is stale"):

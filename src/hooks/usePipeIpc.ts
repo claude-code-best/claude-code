@@ -12,6 +12,7 @@
  */
 import { feature } from 'bun:bundle'
 import { useEffect } from 'react'
+import type { AppStateStore } from '../state/AppStateStore.js'
 import * as pt from '../utils/pipeTransport.js'
 import * as pr from '../utils/pipeRegistry.js'
 import * as mm from './useMasterMonitor.js'
@@ -29,10 +30,7 @@ import type {
 // Types
 // ---------------------------------------------------------------------------
 
-type StoreApi = {
-  getState: () => any
-  setState: (updater: (prev: any) => any) => void
-}
+type StoreApi = Pick<AppStateStore, 'getState' | 'setState'>
 
 export type UsePipeIpcOptions = {
   store: StoreApi
@@ -45,7 +43,7 @@ export type UsePipeIpcOptions = {
 
 function removeDeadSlave(slaveName: string, store: StoreApi): void {
   mm.removeSlaveClient(slaveName)
-  store.setState((prev: any) => {
+  store.setState(prev => {
     const pipeIpc = pt.getPipeIpc(prev)
     const { [slaveName]: _removed, ...remainingSlaves } = pipeIpc.slaves
     return {
@@ -122,13 +120,11 @@ function refreshDiscoveredPipes(
 
   // Only update state if the list actually changed
   const prev = pt.getPipeIpc(store.getState())
-  const prevNames = (prev.discoveredPipes ?? [])
-    .map((p: any) => p.pipeName)
-    .join(',')
+  const prevNames = (prev.discoveredPipes ?? []).map(p => p.pipeName).join(',')
   const newNames = allDiscovered.map(p => p.pipeName).join(',')
   if (prevNames === newNames) return
 
-  store.setState((prev: any) => {
+  store.setState(prev => {
     const pipeIpc = pt.getPipeIpc(prev)
     const aliveNames = new Set(allDiscovered.map(pipe => pipe.pipeName))
     return {
@@ -150,7 +146,6 @@ function refreshDiscoveredPipes(
 
 function registerMessageHandlers(
   server: PipeServer,
-  pipeName: string,
   machineId: string,
   store: StoreApi,
   handleIncomingPrompt: (content: string) => boolean,
@@ -180,17 +175,11 @@ function registerMessageHandlers(
     }
     reply({ type: 'attach_accept' })
 
-    const clients = Array.from((server as any).clients as Set<any>)
-    const masterSocket = clients[clients.length - 1]
-    pp.setPipeRelay((relayMsg: any) => {
-      if (masterSocket && !masterSocket.destroyed) {
-        relayMsg.from = relayMsg.from ?? pipeName
-        relayMsg.ts = relayMsg.ts ?? new Date().toISOString()
-        masterSocket.write(JSON.stringify(relayMsg) + '\n')
-      }
-    })
+    // The transport binds reply to the peer that sent attach_request.
+    // Selecting the newest socket can send permission prompts to another peer.
+    pp.setPipeRelay(reply)
 
-    store.setState((prev: any) => ({
+    store.setState(prev => ({
       ...prev,
       pipeIpc: {
         ...pt.getPipeIpc(prev),
@@ -250,15 +239,19 @@ function registerMessageHandlers(
     const { clearPendingPipePermissions } = pp
     clearPendingPipePermissions('Pipe detached before permission was resolved.')
     pp.setPipeRelay(null)
-    store.setState((prev: any) => ({
+    store.setState(prev => ({
       ...prev,
       pipeIpc: (() => {
         const pipeIpc = pt.getPipeIpc(prev)
         const nextRole = pipeIpc.subIndex != null ? 'sub' : 'main'
-        const nextPipeState = { ...pipeIpc, role: nextRole, attachedBy: null }
+        const nextPipeState: PipeIpcState = {
+          ...pipeIpc,
+          role: nextRole,
+          attachedBy: null,
+        }
         return {
           ...nextPipeState,
-          displayRole: pt.getPipeDisplayRole(nextPipeState as PipeIpcState),
+          displayRole: pt.getPipeDisplayRole(nextPipeState),
         }
       })(),
     }))
@@ -332,7 +325,7 @@ function runMainHeartbeat(
               resolve(false)
             }, 3000)
 
-            client.onMessage((msg: any) => {
+            client.onMessage(msg => {
               if (msg.type === 'attach_accept') {
                 clearTimeout(timeout)
                 resolve(true)
@@ -356,7 +349,7 @@ function runMainHeartbeat(
               removeDeadSlave(target.pipeName, store)
             })
 
-            store.setState((prev: any) => ({
+            store.setState(prev => ({
               ...prev,
               pipeIpc: {
                 ...pt.getPipeIpc(prev),
@@ -404,7 +397,7 @@ function runMainHeartbeat(
 function runSubHeartbeat(
   pipeName: string,
   machineId: string,
-  entry: any,
+  entry: pr.PipeRegistryEntry,
   store: StoreApi,
   disposed: { current: boolean },
 ): void {
@@ -421,7 +414,7 @@ function runSubHeartbeat(
           await pr.revertToIndependent(pipeName)
         }
 
-        store.setState((prev: any) => ({
+        store.setState(prev => ({
           ...prev,
           pipeIpc: {
             ...pt.getPipeIpc(prev),
@@ -529,7 +522,7 @@ export function usePipeIpc({
         }
 
         // Update store
-        store.setState((prev: any) => ({
+        store.setState(prev => ({
           ...prev,
           pipeIpc: {
             ...pt.getPipeIpc(prev),
@@ -545,13 +538,7 @@ export function usePipeIpc({
         }))
 
         // --- Phase 4: Message handlers ---
-        registerMessageHandlers(
-          server,
-          pipeName,
-          machId,
-          store,
-          handleIncomingPrompt,
-        )
+        registerMessageHandlers(server, machId, store, handleIncomingPrompt)
 
         // --- Phase 5: Heartbeat ---
         const HEARTBEAT_INTERVAL_MS = 5000
