@@ -22,6 +22,7 @@ const pkg = JSON.parse(
   await readFile(join(__dirname, '..', 'package.json'), 'utf-8'),
 )
 const PKG_DEPS = new Set(Object.keys(pkg.dependencies ?? {}))
+const OPTIONAL_DEPS = new Set(Object.keys(pkg.optionalDependencies ?? {}))
 
 // ─── Node.js 内置模块白名单 ────────────────────────────────────────
 const NODE_BUILTINS = new Set([
@@ -231,6 +232,7 @@ async function main() {
           NODE_BUILTINS.has(mod) ||
           NODE_18_PLUS_BUILTINS.has(mod) ||
           PKG_DEPS.has(mod) ||
+          OPTIONAL_DEPS.has(mod) ||
           mod.startsWith('node:')
         )
           continue

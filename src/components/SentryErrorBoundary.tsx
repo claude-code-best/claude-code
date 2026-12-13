@@ -25,7 +25,7 @@ export class SentryErrorBoundary extends React.Component<Props, State> {
     return { hasError: true, error };
   }
 
-  componentDidCatch(error: Error, errorInfo: React.ErrorInfo): void {
+  override componentDidCatch(error: Error, errorInfo: React.ErrorInfo): void {
     this.setState({ errorInfo });
 
     // Log to stderr so the diagnostic info is visible even in production builds
@@ -44,7 +44,7 @@ export class SentryErrorBoundary extends React.Component<Props, State> {
     });
   }
 
-  render(): React.ReactNode {
+  override render(): React.ReactNode {
     if (this.state.hasError) {
       return (
         <Box flexDirection="column" paddingX={1} paddingY={1}>

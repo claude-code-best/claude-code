@@ -61,10 +61,11 @@
     "check:unused": "knip-bun",
     "postinstall": "node scripts/run-parallel.mjs scripts/postinstall.cjs --tolerate scripts/setup-chrome-mcp.mjs",
     "docs:dev": "npx mintlify dev",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p packages/remote-control-server/web --noEmit && tsc -p tests/e2e --noEmit",
     "check:ci": "biome ci .",
-    "precheck": "bun run typecheck && bun run check && bun test",
-    "rcs": "bun run scripts/rcs.ts"
+    "precheck": "bun run typecheck && bun run check && bun run check:architecture && bun run build && bun run check:bundle && bun test --isolate",
+    "rcs": "bun run scripts/rcs.ts",
+    "check:architecture": "bun scripts/architecture/check.ts"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "^0.19.0",
@@ -212,6 +213,7 @@
     "zod": "^4.3.6"
   },
   "optionalDependencies": {
+    "@napi-rs/keyring": "2.1.2",
     "doubaoime-asr": "^0.1.0"
   },
   "overrides": {

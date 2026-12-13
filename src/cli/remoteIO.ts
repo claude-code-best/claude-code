@@ -231,7 +231,7 @@ export class RemoteIO extends StructuredIO {
    * bridge parent can detect permission requests. Other messages are echoed only
    * in debug mode.
    */
-  async write(message: StdoutMessage): Promise<void> {
+  override async write(message: StdoutMessage): Promise<void> {
     if (this.ccrClient) {
       await this.ccrClient.writeEvent(message)
     } else {
