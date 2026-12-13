@@ -1,6 +1,4 @@
-// Re-export runtime values + type stubs for bundling
-// Types are erased at runtime, but we need the value exports
-
+// Const arrays for runtime usage
 export const HOOK_EVENTS = [
   'PreToolUse',
   'PostToolUse',
@@ -29,7 +27,7 @@ export const HOOK_EVENTS = [
   'InstructionsLoaded',
   'CwdChanged',
   'FileChanged',
-]
+] as const
 
 export const EXIT_REASONS = [
   'clear',
@@ -37,4 +35,5 @@ export const EXIT_REASONS = [
   'logout',
   'prompt_input_exit',
   'other',
-]
+  'bypass_permissions_disabled',
+] as const

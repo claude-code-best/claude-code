@@ -12,15 +12,17 @@
 import { describe, test, expect, mock, beforeEach } from 'bun:test'
 
 // --- MACRO 全局注入 (编译时 define 在测试中不可用) ---
-;(globalThis as any).MACRO = {
-  VERSION: '2.1.888',
-  BUILD_TIME: '2026-04-22T00:00:00Z',
-  FEEDBACK_CHANNEL: '',
-  ISSUES_EXPLAINER: 'report issues on GitHub',
-  NATIVE_PACKAGE_URL: '',
-  PACKAGE_URL: '',
-  VERSION_CHANGELOG: '',
-}
+Object.assign(globalThis, {
+  MACRO: {
+    VERSION: '2.1.888',
+    BUILD_TIME: '2026-04-22T00:00:00Z',
+    FEEDBACK_CHANNEL: '',
+    ISSUES_EXPLAINER: 'report issues on GitHub',
+    NATIVE_PACKAGE_URL: '',
+    PACKAGE_URL: '',
+    VERSION_CHANGELOG: '',
+  } satisfies typeof MACRO,
+})
 
 // --- Mock 链 (阻断副作用) ---
 
@@ -100,9 +102,10 @@ mock.module('bun:bundle', () => ({
   feature: (_name: string) => false,
 }))
 mock.module('src/constants/systemPromptSections.js', () => ({
-  systemPromptSection: (_name: string, fn: () => any) => fn(),
-  DANGEROUS_uncachedSystemPromptSection: (_name: string, fn: () => any) => fn(),
-  resolveSystemPromptSections: async (sections: any[]) =>
+  systemPromptSection: (_name: string, fn: () => unknown) => fn(),
+  DANGEROUS_uncachedSystemPromptSection: (_name: string, fn: () => unknown) =>
+    fn(),
+  resolveSystemPromptSections: async (sections: unknown[]) =>
     sections.filter(s => s !== null),
 }))
 
@@ -203,7 +206,7 @@ import {
   computeSimpleEnvInfo,
   getScratchpadInstructions,
 } from './prompts.js'
-import type { Tools } from '../Tool.js'
+import type { PromptTools as Tools } from './prompts.js'
 
 // --- 辅助 ---
 
@@ -217,7 +220,7 @@ const standardTools: Tools = [
   { name: 'Agent' },
   { name: 'AskUserQuestion' },
   { name: 'TaskCreate' },
-] as any
+]
 
 async function getFullPrompt(
   tools: Tools = standardTools,
