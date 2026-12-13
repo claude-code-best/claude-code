@@ -11,7 +11,7 @@ test('nested protobuf JSON retains timestamps, identifiers and numeric conversio
   })
   expect(event.variation_id).toBe(5)
   expect(event.auth?.account_id).toBe(42)
-  expect(event.timestamp?.nanos).toBe(123000000)
+  expect(event.timestamp?.toISOString()).toBe('2024-04-01T10:00:00.123Z')
   expect(Event.fromJSON(Event.toJSON(event))).toEqual(event)
 })
 test('protobuf defaults survive partial or null fields and reject missing envelopes', () => {
