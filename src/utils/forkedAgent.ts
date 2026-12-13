@@ -18,8 +18,11 @@ import {
   type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
   logEvent,
 } from '../services/analytics/index.js'
-import { accumulateUsage, updateUsage } from '../services/api/claude.js'
-import { EMPTY_USAGE, type NonNullableUsage } from '@ant/model-provider'
+import {
+  accumulateUsage,
+  updateUsage,
+} from '../services/api/usageAccounting.js'
+import { EMPTY_USAGE, type NonNullableUsage } from '@ant/model-provider/types'
 import type {
   BetaRawMessageDeltaEvent,
   BetaRawMessageStreamEvent,

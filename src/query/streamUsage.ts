@@ -1,6 +1,9 @@
 import type { BetaRawMessageStreamEvent } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
-import { EMPTY_USAGE, type NonNullableUsage } from '@ant/model-provider'
-import { accumulateUsage, updateUsage } from '../services/api/claude.js'
+import { EMPTY_USAGE, type NonNullableUsage } from '@ant/model-provider/types'
+import {
+  accumulateUsage,
+  updateUsage,
+} from '../services/api/usageAccounting.js'
 
 /** Usage deltas are cumulative within a message. Only message_stop commits. */
 export class StreamUsage {

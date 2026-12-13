@@ -66,7 +66,7 @@ export function getOfficialOpenAIPromptCacheKey(
  * fields from previous values when the delta carries explicit zeroes or
  * undefined values.
  *
- * Mirrors updateUsage() in claude.ts: a future adapter change that omits
+ * Mirrors updateUsage() in usageAccounting.ts: a future adapter change that omits
  * cache fields from certain streaming events should not silently zero the
  * accumulated counters.
  */
