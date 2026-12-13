@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { logEvent } from 'src/services/analytics/index.js'
 import { getOauthConfig } from '../../constants/oauth.js'
 import { logError } from '../../utils/log.js'
-import { shouldUseClaudeAIAuth } from './client.js'
+import { shouldUseClaudeAIAuth } from './tokenPolicy.js'
 
 /**
  * Temporary localhost HTTP server that listens for OAuth authorization code redirects.

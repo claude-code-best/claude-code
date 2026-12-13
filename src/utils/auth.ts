@@ -24,10 +24,10 @@ import {
 } from '../services/mockRateLimits.js'
 import {
   isOAuthTokenExpired,
-  refreshOAuthToken,
   shouldUseClaudeAIAuth,
-} from '../services/oauth/client.js'
-import { getOauthProfileFromOauthToken } from '../services/oauth/getOauthProfile.js'
+} from '../services/oauth/tokenPolicy.js'
+import { refreshGrant } from '../services/oauth/refreshGrant.js'
+import { getOauthProfileFromOauthToken } from '../services/oauth/profileTransport.js'
 import type { OAuthTokens, SubscriptionType } from '../services/oauth/types.js'
 import {
   getApiKeyFromFileDescriptor,
@@ -43,7 +43,7 @@ import {
   isValidAwsStsOutput,
 } from './aws.js'
 import { AwsAuthStatusManager } from './awsAuthStatusManager.js'
-import { clearBetasCaches } from './betas.js'
+import { clearBetasCaches } from './betaHeaderCache.js'
 import {
   type AccountInfo,
   checkHasTrustDialogAccepted,
@@ -1523,14 +1523,18 @@ async function checkAndRefreshOAuthTokenIfNeededImpl(
     }
 
     logEvent('tengu_oauth_token_refresh_starting', {})
-    const refreshedTokens = await refreshOAuthToken(lockedTokens.refreshToken, {
-      // For Claude.ai subscribers, omit scopes so the default
-      // CLAUDE_AI_OAUTH_SCOPES applies — this allows scope expansion
-      // (e.g. adding user:file_upload) on refresh without re-login.
-      scopes: shouldUseClaudeAIAuth(lockedTokens.scopes)
-        ? undefined
-        : lockedTokens.scopes,
-    })
+    const refreshedTokens = await refreshGrant(
+      getClaudeAIOAuthTokens,
+      lockedTokens.refreshToken,
+      {
+        // For Claude.ai subscribers, omit scopes so the default
+        // CLAUDE_AI_OAUTH_SCOPES applies — this allows scope expansion
+        // (e.g. adding user:file_upload) on refresh without re-login.
+        scopes: shouldUseClaudeAIAuth(lockedTokens.scopes)
+          ? undefined
+          : lockedTokens.scopes,
+      },
+    )
     saveOAuthTokensIfNeeded(refreshedTokens)
 
     // Clear the cache after refreshing token
