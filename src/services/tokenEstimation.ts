@@ -23,7 +23,7 @@ import {
 } from '../utils/model/model.js'
 import { jsonStringify } from '../utils/slowOperations.js'
 import { isToolReferenceBlock } from '../utils/searchExtraTools.js'
-import { getAPIMetadata, getExtraBodyParams } from './api/claude.js'
+import { getAPIMetadata, getExtraBodyParams } from './api/requestMetadata.js'
 import { getAnthropicClient } from './api/client.js'
 import {
   createTrace,

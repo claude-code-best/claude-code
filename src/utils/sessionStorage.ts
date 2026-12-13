@@ -1,3 +1,5 @@
+import { getProjectsDir, getProjectDir } from './projectPaths.js'
+export { getProjectsDir, getProjectDir }
 import { feature } from 'bun:bundle'
 import type { UUID } from 'node:crypto'
 import type { Dirent } from 'node:fs'
@@ -15,7 +17,6 @@ import {
   unlink,
   writeFile,
 } from 'node:fs/promises'
-import memoize from 'lodash-es/memoize.js'
 import { basename, dirname, join } from 'node:path'
 import {
   type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
@@ -70,7 +71,7 @@ import { updateSessionName } from './concurrentSessions.js'
 import { getCwd } from './cwd.js'
 import { logForDebugging } from './debug.js'
 import { logForDiagnosticsNoPII } from './diagLogs.js'
-import { getClaudeConfigHomeDir, isEnvTruthy } from './envUtils.js'
+import { isEnvTruthy } from './envUtils.js'
 import { isFsInaccessible } from './errors.js'
 import type { FileHistorySnapshot } from './fileHistory.js'
 import { formatFileSize } from './format.js'
@@ -194,10 +195,6 @@ const EPHEMERAL_PROGRESS_TYPES = new Set([
 ])
 export function isEphemeralToolProgress(dataType: unknown): boolean {
   return typeof dataType === 'string' && EPHEMERAL_PROGRESS_TYPES.has(dataType)
-}
-
-export function getProjectsDir(): string {
-  return join(getClaudeConfigHomeDir(), 'projects')
 }
 
 export function getTranscriptPath(): string {
@@ -428,15 +425,6 @@ function getEntrypoint(): string | undefined {
 export function isCustomTitleEnabled(): boolean {
   return true
 }
-
-// Memoized: called 12+ times per turn via hooks.ts createBaseHookInput
-// (PostToolUse path, 5×/turn) + various save* functions. Input is a cwd
-// string; homedir/env/regex are all session-invariant so the result is
-// stable for a given input. Worktree switches just change the key — no
-// cache clear needed.
-export const getProjectDir = memoize((projectDir: string): string => {
-  return join(getProjectsDir(), sanitizePath(projectDir))
-})
 
 let project: Project | null = null
 let cleanupRegistered = false
