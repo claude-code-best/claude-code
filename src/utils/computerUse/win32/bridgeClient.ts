@@ -9,7 +9,6 @@
  */
 
 import * as path from 'path'
-import type { Writable } from 'stream'
 
 interface BridgeRequest {
   id: number
@@ -23,7 +22,7 @@ interface BridgeResponse {
   error?: string
 }
 
-let bridgeProc: ReturnType<typeof Bun.spawn> | null = null
+let bridgeProc: Bun.Subprocess<'pipe', 'pipe', 'ignore'> | null = null
 let requestId = 0
 const pendingRequests = new Map<
   number,
@@ -49,7 +48,7 @@ export function ensureBridge(): boolean {
     })
 
     // Read stdout lines asynchronously
-    const reader = (bridgeProc.stdout as ReadableStream<Uint8Array>).getReader()
+    const reader = bridgeProc.stdout.getReader()
     const readLoop = async () => {
       try {
         while (true) {
@@ -129,14 +128,9 @@ export async function call<T = unknown>(
     })
 
     try {
-      const stdin = bridgeProc!.stdin
-      if (stdin) {
-        const writable = stdin as unknown as Writable
-        writable.write(JSON.stringify(req) + '\n')
-        if (typeof (writable as any).flush === 'function') {
-          ;(writable as any).flush()
-        }
-      }
+      if (!bridgeProc) throw new Error('Bridge stopped before write')
+      bridgeProc.stdin.write(JSON.stringify(req) + '\n')
+      bridgeProc.stdin.flush()
     } catch (err) {
       clearTimeout(timer)
       pendingRequests.delete(id)
@@ -183,13 +177,7 @@ export function callSync<T = unknown>(
 export function stopBridge(): void {
   if (bridgeProc) {
     try {
-      const stdin = bridgeProc.stdin
-      if (stdin) {
-        const writable = stdin as unknown as Writable
-        if (typeof writable.end === 'function') {
-          writable.end()
-        }
-      }
+      bridgeProc.stdin.end()
       bridgeProc.kill()
     } catch {}
     bridgeProc = null

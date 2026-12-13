@@ -47,20 +47,17 @@ export function getTerminalBundleId(): string | null {
 }
 
 /**
- * Static capabilities for macOS CLI. `hostBundleId` is not here — it's added
+ * Static capabilities for the CLI. `hostBundleId` is not here — it's added
  * by `executor.ts` per `ComputerExecutor.capabilities`. `buildComputerUseTools`
  * takes this shape (no `hostBundleId`, no `teachMode`).
  */
 export const CLI_CU_CAPABILITIES = {
-  screenshotFiltering: (process.platform === 'darwin'
-    ? 'native'
-    : 'none') as any,
-  platform: (process.platform === 'win32'
-    ? 'win32'
-    : process.platform === 'linux'
-      ? 'linux'
-      : 'darwin') as any,
-}
+  screenshotFiltering: process.platform === 'darwin' ? 'native' : 'none',
+  platform:
+    process.platform === 'win32' || process.platform === 'linux'
+      ? process.platform
+      : 'darwin',
+} as const
 
 export function isComputerUseMCPServer(name: string): boolean {
   return normalizeNameForMCP(name) === COMPUTER_USE_MCP_SERVER_NAME
