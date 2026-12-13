@@ -11,6 +11,8 @@ export async function ensureBundle() {
   if (existsSync(cli)) return
   const child = Bun.spawn([process.execPath, 'run', 'build'], {
     cwd: root,
+    timeout: 110_000,
+    killSignal: 'SIGKILL',
     stdin: 'ignore',
     stdout: 'inherit',
     stderr: 'inherit',
@@ -33,6 +35,7 @@ export function isolatedProject() {
       TZ: 'UTC',
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
       DISABLE_AUTOUPDATER: '1',
+      CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL: '1',
       CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
     },
     [Symbol.dispose]() {
@@ -46,9 +49,12 @@ export async function invoke(
   project: ReturnType<typeof isolatedProject>,
   args: string[],
   env: Record<string, string> = {},
+  executable = process.execPath,
 ) {
-  const child = Bun.spawn([process.execPath, entry, ...args], {
+  const child = Bun.spawn([executable, entry, ...args], {
     cwd: project.cwd,
+    timeout: 25_000,
+    killSignal: 'SIGKILL',
     env: {
       ...project.env,
       CI: 'true',
@@ -61,15 +67,12 @@ export async function invoke(
     stdout: 'pipe',
     stderr: 'pipe',
   })
-  const timer = setTimeout(() => child.kill('SIGKILL'), 25_000)
-  try {
-    const [stdout, stderr, exitCode] = await Promise.all([
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-      child.exited,
-    ])
-    return { stdout, stderr, exitCode }
-  } finally {
-    clearTimeout(timer)
-  }
+  const [stdout, stderr, exitCode] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ])
+  if (child.signalCode)
+    throw new Error(`CLI terminated with ${child.signalCode}: ${stderr}`)
+  return { stdout, stderr, exitCode }
 }

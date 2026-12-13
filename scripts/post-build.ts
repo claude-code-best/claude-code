@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Post-build processing for Vite build output.
+ * Post-build processing shared by Bun and Vite.
  *
  * 1. Patch globalThis.Bun destructuring in third-party deps for Node.js compat
  * 2. Copy native addon files
@@ -10,9 +10,7 @@ import { readdir, readFile, writeFile, cp } from 'node:fs/promises'
 import { chmodSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 
-const outdir = 'dist'
-
-async function postBuild() {
+export async function postBuild(outdir = 'dist'): Promise<void> {
   // Step 1: Patch globalThis.Bun destructuring in ALL output files
   // Vite enables minification, which strips the spaces around `=` and `{`.
   // Keep the pattern whitespace-insensitive so the Node entry point is
@@ -26,41 +24,19 @@ async function postBuild() {
   const BUN_DESTRUCTURE_SAFE =
     'var {$1} = typeof globalThis.Bun !== "undefined" ? globalThis.Bun : {}'
 
-  let bunPatched = 0
-  const files = await readdir(outdir)
-  const jsFiles = files.filter(f => f.endsWith('.js'))
-
-  for (const file of jsFiles) {
-    const filePath = join(outdir, file)
-    const content = await readFile(filePath, 'utf-8')
-    BUN_DESTRUCTURE.lastIndex = 0
-    if (BUN_DESTRUCTURE.test(content)) {
-      await writeFile(
-        filePath,
-        content.replace(BUN_DESTRUCTURE, BUN_DESTRUCTURE_SAFE),
-      )
-      bunPatched++
-    }
-  }
-
-  // Also patch chunk files in dist/chunks/
   const chunksDir = join(outdir, 'chunks')
-  let chunkFiles: string[] = []
-  try {
-    chunkFiles = (await readdir(chunksDir)).filter(f => f.endsWith('.js'))
-  } catch {
-    // No chunks directory — single-file build fallback
-  }
-
-  for (const file of chunkFiles) {
-    const filePath = join(chunksDir, file)
-    const content = await readFile(filePath, 'utf-8')
-    BUN_DESTRUCTURE.lastIndex = 0
-    if (BUN_DESTRUCTURE.test(content)) {
-      await writeFile(
-        filePath,
-        content.replace(BUN_DESTRUCTURE, BUN_DESTRUCTURE_SAFE),
-      )
+  const folders = existsSync(chunksDir) ? [outdir, chunksDir] : [outdir]
+  let bunPatched = 0
+  let jsFiles = 0
+  for (const folder of folders) {
+    for (const file of await readdir(folder)) {
+      if (!file.endsWith('.js')) continue
+      jsFiles++
+      const filePath = join(folder, file)
+      const content = await readFile(filePath, 'utf-8')
+      const patched = content.replace(BUN_DESTRUCTURE, BUN_DESTRUCTURE_SAFE)
+      if (patched === content) continue
+      await writeFile(filePath, patched)
       bunPatched++
     }
   }
@@ -69,14 +45,14 @@ async function postBuild() {
   const audioCaptureDir = join(outdir, 'vendor', 'audio-capture')
   await cp('vendor/audio-capture', audioCaptureDir, {
     recursive: true,
-  } as never)
+  })
   console.log(`Copied vendor/audio-capture/ → ${audioCaptureDir}/`)
 
   const ripgrepDir = join(outdir, 'vendor', 'ripgrep')
   if (existsSync('src/utils/vendor/ripgrep')) {
     await cp('src/utils/vendor/ripgrep', ripgrepDir, {
       recursive: true,
-    } as never)
+    })
     console.log(`Copied src/utils/vendor/ripgrep/ → ${ripgrepDir}/`)
   } else {
     // postinstall treats a failed ripgrep download as non-fatal; don't fail
@@ -97,11 +73,8 @@ async function postBuild() {
   chmodSync(cliNode, 0o755)
 
   console.log(
-    `Post-build complete: patched ${bunPatched} Bun destructure across ${jsFiles.length + chunkFiles.length} files, generated entry points`,
+    `Post-build complete: patched ${bunPatched} Bun destructure across ${jsFiles} files, generated entry points`,
   )
 }
 
-postBuild().catch(err => {
-  console.error('Post-build failed:', err)
-  process.exit(1)
-})
+if (import.meta.main) await postBuild()

@@ -19,10 +19,11 @@ CHROMIUM_PATH=/path/to/chromium bun run test:visual
 
 | 场景 | 核对内容 |
 | --- | --- |
-| CLI | 版本、主帮助、MCP 帮助、认证帮助、空项目深度状态的全部输出。统一 CRLF 和行尾空格。错误参数需要非零退出码并写入 stderr。 |
+| CLI | 使用 Bun 和 Node.js 分别启动对应入口，逐项对比原版 Bun 的版本、主帮助、MCP 帮助、认证帮助、空项目深度状态全部输出。统一 CRLF 和行尾空格。错误参数需要非零退出码并写入 stderr。 |
 | Agent | 子进程连接本地 HTTP 服务。模拟模型返回 SSE，检查真实 Read 工具能读到随机文件内容，禁用 Read 后后续请求不包含该内容，并验证 OpenAI 兼容协议分段输出。 |
 | Gemini 与 Grok | 验证实际子进程发出的 POST 请求路径和消息转换。回环服务将 UTF-8 汉字拆入两次发送，检查最终 SSE 文本能完整还原。 |
 | 交互终端 | 100 × 40 PTY 启动真实 CLI，依次输入下方向键、回车、下方向键。使用 xterm 还原四帧，按行对比文字、位置和样式，再对比 Chromium 渲染的 PNG。忽略 Ink 第一帧之前的系统诊断。 |
+| 会话记录 | 使用临时配置与本地模型回复，在真实 PTY 主输入框发言，以 Ctrl+O 查看记录，搜索并定位唯一结果，退出再进入确认搜索状态清空。此流程按可见文字和键盘操作验证。 |
 | Web | 桌面浅色 1440 × 900 与移动暗色 390 × 844。打开仪表板、填写并取消新会话、添加模拟令牌、切换令牌并验证重载请求、加载历史和两条 SSE 消息，最后验证浏览器返回。 |
 | 像素 | 每对截图需尺寸相同且每个 RGBA 像素完全相同。所有场景均关闭 CSS 动画、过渡和插入光标，并固定设备像素比为 1。 |
 
@@ -30,7 +31,7 @@ Web 使用真实构建后的 React 应用，网络请求由 Playwright 拦截并
 
 ## 结果与复核
 
-`artifacts/e2e/commands.html` 与 `onboarding.html` 分别对照非交互输出与终端界面。`pixels.html`、`pixels.json` 和 `pixels/` 保存并排截图、差异像素数及 PNG 的 SHA-256。报告与图片目录应一并保留。
+`artifacts/e2e/commands.html`、`commands-node.html` 与 `onboarding.html` 分别对照 Bun、Node.js 非交互输出与终端界面。`pixels.html`、`pixels.json` 和 `pixels/` 保存并排截图、差异像素数及 PNG 的 SHA-256。报告与图片目录应一并保留。
 
 复核上游基线时，在另一个目录检出上述提交，安装依赖，分别执行根目录 `bun run build` 和 `bun run --cwd packages/remote-control-server build:web`。以下命令会覆盖当前检出的基线，建议在源代码副本上执行并检查差异。
 
