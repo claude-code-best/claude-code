@@ -1,13 +1,12 @@
 import { describe, expect, test } from 'bun:test'
-import { Command } from '@commander-js/extra-typings'
+import { Command, CommanderError } from '@commander-js/extra-typings'
 
 // Test Commander.js option parsing independently from main.tsx initialization.
 // main.tsx has heavy bootstrap dependencies; we test the CLI argument parsing
 // patterns it uses to ensure correct behavior.
 
-function createTestProgram(): Command {
-  const program = new Command()
-  program
+function createTestProgram() {
+  return new Command()
     .name('claude-code')
     .description('CLI test')
     .exitOverride() // prevent process.exit during tests
@@ -20,7 +19,6 @@ function createTestProgram(): Command {
     .option('--allowedTools <tools...>', 'allowed tools')
     .option('--max-turns <n>', 'max conversation turns', parseInt)
     .version('1.0.0', '-V, --version', 'display version')
-  return program
 }
 
 describe('CLI arguments: option parsing', () => {
@@ -72,6 +70,13 @@ describe('CLI arguments: option parsing', () => {
     expect(program.opts().maxTurns).toBe(10)
   })
 
+  test('--allowedTools preserves repeated tool arguments in order', () => {
+    const program = createTestProgram()
+    program.parse(['node', 'test', '--allowedTools', 'Read', 'Edit', '-p'])
+    expect(program.opts().allowedTools).toEqual(['Read', 'Edit'])
+    expect(program.opts().print).toBe(true)
+  })
+
   test('multiple flags can be combined', () => {
     const program = createTestProgram()
     program.parse(['node', 'test', '-p', '-v', '--model', 'opus'])
@@ -82,19 +87,21 @@ describe('CLI arguments: option parsing', () => {
 
   test('--version throws Commander.CommandError with exit code 0', () => {
     const program = createTestProgram()
-    let error: any
+    let error: unknown
     try {
       program.parse(['node', 'test', '--version'])
     } catch (e) {
       error = e
     }
     expect(error).toBeDefined()
-    expect(error.code).toBe('commander.version')
-    expect(error.exitCode).toBe(0)
+    expect(error).toBeInstanceOf(CommanderError)
+    expect(error).toMatchObject({ code: 'commander.version', exitCode: 0 })
   })
 
   test('unknown flags throw CommanderError', () => {
     const program = createTestProgram()
-    expect(() => program.parse(['node', 'test', '--nonexistent'])).toThrow()
+    expect(() => program.parse(['node', 'test', '--nonexistent'])).toThrow(
+      CommanderError,
+    )
   })
 })
