@@ -335,10 +335,10 @@ import { fetchSession, prepareApiRequest } from './utils/teleport/api.js';
 import {
   checkOutTeleportedSessionBranch,
   processMessagesForTeleportResume,
-  teleportToRemoteWithErrorHandling,
   validateGitState,
   validateSessionRepository,
 } from './utils/teleport.js';
+import { teleportToRemoteWithErrorHandling } from './cli/teleportDialog.js';
 import { shouldEnableThinkingByDefault, type ThinkingConfig } from './utils/thinking.js';
 import { resetUserCache } from './utils/user.js';
 import { getTmuxInstallInstructions, isTmuxAvailable, parsePRReference } from './utils/worktree.js';
