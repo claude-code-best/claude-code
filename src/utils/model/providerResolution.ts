@@ -1,4 +1,4 @@
-import { isEnvTruthy } from '../envUtils.js'
+import { isEnvTruthy } from '../envFlags.js'
 import type { SettingsJson } from '../settings/types.js'
 import type { APIProvider } from './providerClassification.js'
 
@@ -12,14 +12,8 @@ export type ProviderEnvironment = Readonly<Record<string, string | undefined>>
 
 export interface ProviderResolutionInput {
   readonly modelType?: SettingsJson['modelType']
-  readonly env?: ProviderEnvironment
+  readonly env: ProviderEnvironment
 }
-
-const MODEL_TYPE_PROVIDERS = {
-  openai: 'openai',
-  gemini: 'gemini',
-  grok: 'grok',
-} as const satisfies Record<string, APIProvider>
 
 const ENVIRONMENT_PROVIDERS = [
   ['CLAUDE_CODE_USE_BEDROCK', 'bedrock'],
@@ -33,16 +27,21 @@ const ENVIRONMENT_PROVIDERS = [
 /**
  * Resolve the active provider using the documented precedence rules.
  *
- * Explicit settings take precedence over environment variables. Environment
+ * Explicit compatibility protocols take precedence over environment flags.
+ * The anthropic setting leaves the cloud backend configurable. Environment
  * provider flags are checked in their historical order to preserve behavior
  * when more than one integration is configured.
  */
 export function resolveApiProvider({
   modelType,
-  env = process.env,
-}: ProviderResolutionInput = {}): APIProvider {
-  if (modelType && modelType in MODEL_TYPE_PROVIDERS) {
-    return MODEL_TYPE_PROVIDERS[modelType as keyof typeof MODEL_TYPE_PROVIDERS]
+  env,
+}: ProviderResolutionInput): APIProvider {
+  if (
+    modelType === 'openai' ||
+    modelType === 'gemini' ||
+    modelType === 'grok'
+  ) {
+    return modelType
   }
 
   for (const [key, provider] of ENVIRONMENT_PROVIDERS) {
@@ -62,25 +61,22 @@ export interface FirstPartyBaseUrlInput {
 /**
  * Check whether a base URL targets Anthropic's first-party API.
  *
- * This function is pure when both arguments are provided, which lets callers
- * validate configuration without mutating process-global environment state.
+ * A missing base URL selects the SDK default.
  */
 export function isFirstPartyBaseUrl({
   baseUrl,
   userType,
 }: FirstPartyBaseUrlInput = {}): boolean {
-  const resolvedBaseUrl = baseUrl ?? process.env.ANTHROPIC_BASE_URL
-  if (!resolvedBaseUrl) {
+  if (!baseUrl) {
     return true
   }
 
   try {
-    const host = new URL(resolvedBaseUrl).host
-    const allowedHosts = ['api.anthropic.com']
-    if ((userType ?? process.env.USER_TYPE) === 'ant') {
-      allowedHosts.push('api-staging.anthropic.com')
-    }
-    return allowedHosts.includes(host)
+    const host = new URL(baseUrl).host
+    return (
+      host === 'api.anthropic.com' ||
+      (userType === 'ant' && host === 'api-staging.anthropic.com')
+    )
   } catch {
     return false
   }

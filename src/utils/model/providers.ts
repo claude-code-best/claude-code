@@ -5,22 +5,12 @@ import type { APIProvider } from './providerClassification.js'
 import {
   isFirstPartyBaseUrl,
   resolveApiProvider,
-  type FirstPartyBaseUrlInput,
-  type ProviderEnvironment,
-  type ProviderResolutionInput,
 } from './providerResolution.js'
 
 export {
   type APIProvider,
   isThirdPartyAPIProvider,
 } from './providerClassification.js'
-export {
-  isFirstPartyBaseUrl,
-  resolveApiProvider,
-  type FirstPartyBaseUrlInput,
-  type ProviderEnvironment,
-  type ProviderResolutionInput,
-} from './providerResolution.js'
 
 /**
  * Resolve the active provider from persisted settings and process environment.
@@ -46,8 +36,9 @@ export function getAPIProviderForStatsig(): AnalyticsMetadata_I_VERIFIED_THIS_IS
  * Returns true if not set (default API) or points to api.anthropic.com
  * (or api-staging.anthropic.com for ant users).
  */
-export function isFirstPartyAnthropicBaseUrl(
-  input: FirstPartyBaseUrlInput = {},
-): boolean {
-  return isFirstPartyBaseUrl(input)
+export function isFirstPartyAnthropicBaseUrl(): boolean {
+  return isFirstPartyBaseUrl({
+    baseUrl: process.env.ANTHROPIC_BASE_URL,
+    userType: process.env.USER_TYPE,
+  })
 }
