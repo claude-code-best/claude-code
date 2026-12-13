@@ -5,7 +5,7 @@ import { Box, Text } from '@anthropic/ink';
 import { useKeybindings } from '../keybindings/useKeybinding.js';
 import { logEvent } from '../services/analytics/index.js';
 import type { NormalizedUserMessage, RenderableMessage } from '../types/message.js';
-import { isEmptyMessageText, SYNTHETIC_MESSAGES } from '../utils/messages.js';
+import { isEmptyMessageText, SYNTHETIC_MESSAGES } from '../utils/messageText.js';
 
 // Helper type: narrow the first element of MessageContent to a block with known shape.
 // MessageContent = string | ContentBlockParam[] | ContentBlock[], so indexing gives
