@@ -1,35 +1,8 @@
-import { describe, expect, test, beforeEach, afterEach, mock } from 'bun:test'
-import {
-  restoreModulesAfterFile,
-  snapshotModule,
-} from '../../../../../tests/mocks/restoreModules'
-import * as __realEnvUtils from 'src/utils/envUtils.js'
+import { describe, expect, test, beforeEach, afterEach } from 'bun:test'
 import {
   isOpenAIThinkingEnabled,
   buildOpenAIRequestBody,
 } from '../requestBody.js'
-
-// Re-register envUtils.js with correct isEnvDefinedFalsy and isEnvTruthy to
-// override pollution from other test files (debug-tool-call, issue,
-// break-cache, MagicDocs/prompts, SessionMemory/prompts, cacheStats) that
-// mock this module without exporting isEnvDefinedFalsy.
-const __restoreEnvUtils = snapshotModule(
-  'src/utils/envUtils.js',
-  __realEnvUtils,
-)
-mock.module('src/utils/envUtils.js', () => ({
-  isEnvTruthy: (v: string | boolean | undefined): boolean => {
-    if (!v) return false
-    if (typeof v === 'boolean') return v
-    return ['1', 'true', 'yes', 'on'].includes(v.toLowerCase().trim())
-  },
-  isEnvDefinedFalsy: (v: string | boolean | undefined): boolean => {
-    if (v === undefined) return false
-    if (typeof v === 'boolean') return !v
-    if (!v) return false
-    return ['0', 'false', 'no', 'off'].includes(v.toLowerCase().trim())
-  },
-}))
 
 describe('isOpenAIThinkingEnabled', () => {
   const originalEnv = {
@@ -210,9 +183,13 @@ describe('buildOpenAIRequestBody — thinking params', () => {
   const baseParams = {
     model: 'deepseek-reasoner',
     messages: [{ role: 'user', content: 'hello' }],
-    tools: [] as any[],
-    toolChoice: undefined as any,
-  } as any
+    tools: [],
+    maxTokens: 8192,
+    toolChoice: undefined,
+  } satisfies Omit<
+    Parameters<typeof buildOpenAIRequestBody>[0],
+    'enableThinking'
+  >
 
   test('includes official DeepSeek API thinking format when enabled', () => {
     const body = buildOpenAIRequestBody({ ...baseParams, enableThinking: true })
@@ -319,7 +296,3 @@ describe('buildOpenAIRequestBody — thinking params', () => {
     expect(body.tool_choice).toBeUndefined()
   })
 })
-
-// Bun module mocks are process-global; restore the real modules so later
-// test files do not inherit these partial mocks.
-restoreModulesAfterFile(__restoreEnvUtils)

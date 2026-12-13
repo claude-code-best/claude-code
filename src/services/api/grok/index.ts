@@ -1,5 +1,4 @@
 import type {
-  BetaToolUnion,
   BetaMessage,
   BetaUsage,
 } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
@@ -26,7 +25,6 @@ import {
 } from '@ant/model-provider'
 import { normalizeMessagesForAPI } from '../../../utils/messages.js'
 import type { SDKAssistantMessageError } from '../../../entrypoints/agentSdkTypes.js'
-import { toolToAPISchema } from '../../../utils/api.js'
 import { logForDebugging } from '../../../utils/debug.js'
 import { addToTotalSessionCost } from '../../../cost-tracker.js'
 import { calculateUSDCost } from '../../../utils/modelCost.js'
@@ -36,7 +34,10 @@ import {
   convertOutputToLangfuse,
   convertToolsToLangfuse,
 } from '../../../services/langfuse/convert.js'
-import type { Options } from '../claude.js'
+import type { Options } from '../queryTypes.js'
+import { ProviderContent } from '../providerContent.js'
+import { toolToAPISchema } from '../../../utils/api.js'
+import { buildProviderTools } from '../providerTools.js'
 import { randomUUID } from 'crypto'
 import {
   createAssistantAPIErrorMessage,
@@ -62,24 +63,10 @@ export async function* queryModelGrok(
     const grokModel = resolveGrokModel(options.model)
     const messagesForAPI = normalizeMessagesForAPI(messages, tools)
 
-    const toolSchemas = await Promise.all(
-      tools.map(tool =>
-        toolToAPISchema(tool, {
-          getToolPermissionContext: options.getToolPermissionContext,
-          tools,
-          agents: options.agents,
-          allowedAgentTypes: options.allowedAgentTypes,
-          model: options.model,
-        }),
-      ),
-    )
-    const standardTools = toolSchemas.filter(
-      (t): t is BetaToolUnion & { type: string } => {
-        const anyT = t as unknown as Record<string, unknown>
-        return (
-          anyT.type !== 'advisor_20260301' && anyT.type !== 'computer_20250124'
-        )
-      },
+    const { toolSchemas, standardTools } = await buildProviderTools(
+      { tools },
+      options,
+      toolToAPISchema,
     )
 
     const openaiMessages = anthropicMessagesToOpenAI(
@@ -123,7 +110,7 @@ export async function* queryModelGrok(
       grokModel,
     )
 
-    const contentBlocks: Record<number, Record<string, unknown>> = {}
+    const contentBlocks = new ProviderContent()
     const collectedMessages: AssistantMessage[] = []
     let partialMessage: BetaMessage | null = null
     let usage: {
@@ -155,51 +142,19 @@ export async function* queryModelGrok(
           }
           break
         }
-        case 'content_block_start': {
-          const idx = event.index
-          const cb = event.content_block
-          if (cb.type === 'tool_use') {
-            contentBlocks[idx] = { ...cb, input: '' }
-          } else if (cb.type === 'text') {
-            contentBlocks[idx] = { ...cb, text: '' }
-          } else if (cb.type === 'thinking') {
-            contentBlocks[idx] = { ...cb, thinking: '', signature: '' }
-          } else {
-            contentBlocks[idx] = { ...cb }
-          }
+        case 'content_block_start':
+        case 'content_block_delta':
+          contentBlocks.accept(event)
           break
-        }
-        case 'content_block_delta': {
-          const idx = event.index
-          const delta = event.delta
-          const block = contentBlocks[idx]
-          if (!block) break
-          if (delta.type === 'text_delta') {
-            block.text = ((block.text as string | undefined) || '') + delta.text
-          } else if (delta.type === 'input_json_delta') {
-            block.input =
-              ((block.input as string | undefined) || '') + delta.partial_json
-          } else if (delta.type === 'thinking_delta') {
-            block.thinking =
-              ((block.thinking as string | undefined) || '') + delta.thinking
-          } else if (delta.type === 'signature_delta') {
-            block.signature = delta.signature
-          }
-          break
-        }
         case 'content_block_stop': {
           const idx = event.index
-          const block = contentBlocks[idx]
+          const block = contentBlocks.get(idx)
           if (!block || !partialMessage) break
 
           const m: AssistantMessage = {
             message: {
               ...partialMessage,
-              content: normalizeContentFromAPI(
-                [block] as unknown as BetaMessage['content'],
-                tools,
-                options.agentId,
-              ),
+              content: normalizeContentFromAPI([block], tools, options.agentId),
             } as AssistantMessage['message'],
             requestId: undefined,
             type: 'assistant',
@@ -261,7 +216,7 @@ export async function* queryModelGrok(
       startTime: new Date(start),
       endTime: new Date(),
       completionStartTime: ttftMs > 0 ? new Date(start + ttftMs) : undefined,
-      tools: convertToolsToLangfuse(toolSchemas as unknown[]),
+      tools: convertToolsToLangfuse(toolSchemas),
     })
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error)

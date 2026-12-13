@@ -10,8 +10,6 @@ import type {
   BetaRawMessageStreamEvent,
   BetaRequestDocumentBlock,
   BetaStopReason,
-  BetaToolChoiceAuto,
-  BetaToolChoiceTool,
   BetaToolResultBlockParam,
   BetaToolUnion,
   BetaUsage,
@@ -31,13 +29,10 @@ import {
 } from '../../constants/system.js'
 import {
   getEmptyToolPermissionContext,
-  type QueryChainTracking,
   type Tool,
-  type ToolPermissionContext,
   type Tools,
   toolMatchesName,
 } from '../../Tool.js'
-import type { AgentDefinition } from '@claude-code-best/builtin-tools/tools/AgentTool/loadAgentsDir.js'
 import {
   type ConnectorTextBlock,
   type ConnectorTextDelta,
@@ -114,7 +109,6 @@ const autoModeStateModule = feature('TRANSCRIPT_CLASSIFIER')
   : null
 
 import { feature } from 'bun:bundle'
-import type { ClientOptions } from '@anthropic-ai/sdk'
 import {
   APIConnectionTimeoutError,
   APIError,
@@ -146,10 +140,8 @@ import {
   TASK_BUDGETS_BETA_HEADER,
 } from 'src/constants/betas.js'
 import type { QuerySource } from 'src/constants/querySource.js'
-import type { Notification } from 'src/context/notifications.js'
 import { addToTotalSessionCost } from 'src/cost-tracker.js'
 import { getFeatureValue_CACHED_MAY_BE_STALE } from 'src/services/analytics/growthbook.js'
-import type { AgentId } from 'src/types/ids.js'
 import {
   ADVISOR_TOOL_INSTRUCTIONS,
   getExperimentAdvisorModels,
@@ -230,7 +222,6 @@ import {
 import { getInitializationStatus } from '../lsp/manager.js'
 import { isToolFromMcpServer } from '../mcp/utils.js'
 import { recordLLMObservation } from '../langfuse/index.js'
-import type { LangfuseSpan } from '../langfuse/index.js'
 import {
   convertMessagesToLangfuse,
   convertOutputToLangfuse,
@@ -238,6 +229,17 @@ import {
 } from '../langfuse/convert.js'
 import { withStreamingVCR, withVCR } from '../vcr.js'
 import { CLIENT_REQUEST_ID_HEADER, getAnthropicClient } from './client.js'
+import {
+  type CacheDirectives,
+  type PinnedDirectives,
+  createEditDeduplicator,
+  toCacheDirectives,
+  toCompactionEdits,
+  toPinnedDirectives,
+} from './cacheEdits.js'
+import { getProviderAdapter } from './providerRouter.js'
+import type { Options } from './queryTypes.js'
+export type { Options } from './queryTypes.js'
 import {
   API_ERROR_MESSAGE_PREFIX,
   CUSTOM_OFF_SWITCH_MESSAGE,
@@ -691,41 +693,6 @@ function stripGeminiProviderMetadata<T extends BetaContentBlockParam | string>(
   const { _geminiThoughtSignature: _unusedGeminiThoughtSignature, ...rest } =
     obj
   return rest as unknown as T
-}
-
-export type Options = {
-  getToolPermissionContext: () => Promise<ToolPermissionContext>
-  model: string
-  toolChoice?: BetaToolChoiceTool | BetaToolChoiceAuto | undefined
-  isNonInteractiveSession: boolean
-  extraToolSchemas?: BetaToolUnion[]
-  maxOutputTokensOverride?: number
-  fallbackModel?: string
-  onStreamingFallback?: () => void
-  querySource: QuerySource
-  agents: AgentDefinition[]
-  allowedAgentTypes?: string[]
-  hasAppendSystemPrompt: boolean
-  fetchOverride?: ClientOptions['fetch']
-  enablePromptCaching?: boolean
-  skipCacheWrite?: boolean
-  temperatureOverride?: number
-  effortValue?: EffortValue
-  mcpTools: Tools
-  hasPendingMcpServers?: boolean
-  queryTracking?: QueryChainTracking
-  agentId?: AgentId // Only set for subagents
-  outputFormat?: BetaJSONOutputFormat
-  fastMode?: boolean
-  advisorModel?: string
-  addNotification?: (notif: Notification) => void
-  // API-side task budget (output_config.task_budget). Distinct from the
-  // tokenBudget.ts +500k auto-continue feature — this one is sent to the API
-  // so the model can pace itself. `remaining` is computed by the caller
-  // (query.ts decrements across the agentic loop).
-  taskBudget?: { total: number; remaining?: number }
-  /** Langfuse root trace span for observability. No-op if null/undefined. */
-  langfuseTrace?: LangfuseSpan | null
 }
 
 export async function queryModelWithoutStreaming({
@@ -1337,46 +1304,17 @@ async function* queryModel(
     API_MAX_MEDIA_PER_REQUEST,
   )
 
-  // OpenAI-compatible provider: delegate to the OpenAI adapter layer
-  // after shared preprocessing (message normalization, tool filtering,
-  // media stripping) but before Anthropic-specific logic (betas, thinking, caching).
-  if (getAPIProvider() === 'openai') {
-    const { queryModelOpenAI } = await import('./openai/index.js')
-    // OpenAI emulates Anthropic's dynamic tool loading client-side. It needs
-    // the full tool pool so SearchExtraToolsTool can search deferred MCP tools that
-    // were intentionally filtered out of the initial API tool list above.
-    yield* queryModelOpenAI(
-      messagesForAPI,
+  const adapter = getProviderAdapter(getAPIProvider())
+  if (adapter) {
+    yield* adapter({
+      messages: messagesForAPI,
       systemPrompt,
       tools,
-      signal,
-      options,
-    )
-    return
-  }
-
-  if (getAPIProvider() === 'gemini') {
-    const { queryModelGemini } = await import('./gemini/index.js')
-    yield* queryModelGemini(
-      messagesForAPI,
-      systemPrompt,
       filteredTools,
       signal,
       options,
       thinkingConfig,
-    )
-    return
-  }
-
-  if (getAPIProvider() === 'grok') {
-    const { queryModelGrok } = await import('./grok/index.js')
-    yield* queryModelGrok(
-      messagesForAPI,
-      systemPrompt,
-      filteredTools,
-      signal,
-      options,
-    )
+    })
     return
   }
 
@@ -1614,7 +1552,11 @@ async function* queryModel(
   // Consume pending cache edits ONCE before paramsFromContext is defined.
   // paramsFromContext is called multiple times (logging, retries), so consuming
   // inside it would cause the first call to steal edits from subsequent calls.
-  const consumedCacheEdits = cachedMCEnabled ? consumePendingCacheEdits() : null
+  const pendingEdits = cachedMCEnabled ? consumePendingCacheEdits() : null
+  const consumedCacheEdits = pendingEdits
+    ? toCacheDirectives(pendingEdits)
+    : null
+  // Keep the live list: each retry must see edits pinned by earlier attempts.
   const consumedPinnedEdits = cachedMCEnabled ? getPinnedCacheEdits() : []
 
   // Capture the betas sent in the last API request, including the ones that
@@ -1792,8 +1734,8 @@ async function* queryModel(
         enablePromptCaching,
         options.querySource,
         useCachedMC,
-        consumedCacheEdits as any,
-        consumedPinnedEdits as any,
+        consumedCacheEdits,
+        consumedPinnedEdits.map(toPinnedDirectives),
         options.skipCacheWrite,
       ),
       system,
@@ -3203,24 +3145,14 @@ function isToolResultBlock(
   )
 }
 
-type CachedMCEditsBlock = {
-  type: 'cache_edits'
-  edits: { type: 'delete'; cache_reference: string }[]
-}
-
-type CachedMCPinnedEdits = {
-  userMessageIndex: number
-  block: CachedMCEditsBlock
-}
-
 // Exported for testing cache_reference placement constraints
 export function addCacheBreakpoints(
   messages: (UserMessage | AssistantMessage)[],
   enablePromptCaching: boolean,
   querySource?: QuerySource,
   useCachedMC = false,
-  newCacheEdits?: CachedMCEditsBlock | null,
-  pinnedEdits?: CachedMCPinnedEdits[],
+  newCacheEdits?: CacheDirectives | null,
+  pinnedEdits?: PinnedDirectives[],
   skipCacheWrite = false,
 ): MessageParam[] {
   logEvent('tengu_api_cache_breakpoints', {
@@ -3263,20 +3195,7 @@ export function addCacheBreakpoints(
     return result
   }
 
-  // Track all cache_references being deleted to prevent duplicates across blocks.
-  const seenDeleteRefs = new Set<string>()
-
-  // Helper to deduplicate a cache_edits block against already-seen deletions
-  const deduplicateEdits = (block: CachedMCEditsBlock): CachedMCEditsBlock => {
-    const uniqueEdits = block.edits.filter(edit => {
-      if (seenDeleteRefs.has(edit.cache_reference)) {
-        return false
-      }
-      seenDeleteRefs.add(edit.cache_reference)
-      return true
-    })
-    return { ...block, edits: uniqueEdits }
-  }
+  const deduplicateEdits = createEditDeduplicator()
 
   // Re-insert all previously-pinned cache_edits at their original positions
   for (const pinned of pinnedEdits ?? []) {
@@ -3304,7 +3223,7 @@ export function addCacheBreakpoints(
           }
           insertBlockAfterToolResults(msg.content, dedupedNewEdits)
           // Pin so this block is re-sent at the same position in future calls
-          pinCacheEdits(i, newCacheEdits as any)
+          pinCacheEdits(i, toCompactionEdits(newCacheEdits))
 
           logForDebugging(
             `Added cache_edits block with ${dedupedNewEdits.edits.length} deletion(s) to message[${i}]: ${dedupedNewEdits.edits.map(e => e.cache_reference).join(', ')}`,
