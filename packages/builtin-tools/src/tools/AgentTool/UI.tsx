@@ -1,5 +1,5 @@
-import type { ContentBlock, ToolResultBlockParam, ToolUseBlockParam } from '@anthropic-ai/sdk/resources/index.mjs';
-type BetaContentBlock = ContentBlock | ToolResultBlockParam;
+import type { ToolResultBlockParam, ToolUseBlockParam } from '@anthropic-ai/sdk/resources/index.mjs';
+import { isAgentMessage, progressBlocks, progressTokens } from '../shared/toolProgress.js';
 import * as React from 'react';
 import { ConfigurableShortcutHint } from 'src/components/ConfigurableShortcutHint.js';
 import { CtrlOToExpand, SubAgentProvider } from 'src/components/CtrlOToExpand.js';
@@ -33,17 +33,9 @@ import { BetaUsage } from '@anthropic-ai/sdk/resources/beta.mjs';
 
 const MAX_PROGRESS_MESSAGES_TO_SHOW = 3;
 
-/**
- * Guard: checks if progress data has a `message` field (agent_progress or
- * skill_progress).  Other progress types (e.g. bash_progress forwarded from
- * sub-agents) lack this field and must be skipped by UI helpers.
- */
+// Shell ticks forwarded from a nested agent have no conversation message.
 function hasProgressMessage(data: Progress): data is AgentToolProgress {
-  if (!('message' in data)) {
-    return false;
-  }
-  const msg = (data as AgentToolProgress).message;
-  return msg != null && typeof msg === 'object' && 'type' in msg;
+  return 'message' in data && data.message != null && isAgentMessage(data.message);
 }
 
 /**
@@ -65,12 +57,12 @@ function getSearchOrReadInfo(
 
   // Check tool_use (assistant message)
   if (message.type === 'assistant') {
-    return getSearchOrReadFromContent(message.message.content[0], tools);
+    return getSearchOrReadFromContent(progressBlocks(message)[0], tools);
   }
 
   // Check tool_result (user message) - find corresponding tool use from the map
   if (message.type === 'user') {
-    const content = message.message.content[0];
+    const content = progressBlocks(message)[0];
     if (content?.type === 'tool_result') {
       const toolUse = toolUseByID.get(content.tool_use_id);
       if (toolUse) {
@@ -141,9 +133,9 @@ function processProgressMessages(
   for (const msg of agentMessages) {
     // Track tool_use blocks as we see them
     if (msg.data.message.type === 'assistant') {
-      for (const c of msg.data.message.message.content) {
+      for (const c of progressBlocks(msg.data.message)) {
         if (c.type === 'tool_use') {
-          toolUseByID.set(c.id, c as ToolUseBlockParam);
+          toolUseByID.set(c.id, c);
         }
       }
     }
@@ -491,35 +483,8 @@ export function renderToolUseProgressMessage(
   const shouldUseCondensedMode =
     !isTranscriptMode && terminalSize && terminalSize.rows && terminalSize.rows < toolToolRenderLinesEstimate;
 
-  const getProgressStats = () => {
-    const toolUseCount = count(progressMessages, msg => {
-      if (!hasProgressMessage(msg.data)) {
-        return false;
-      }
-      const message = msg.data.message;
-      return message.message.content.some((content: BetaContentBlock) => content.type === 'tool_use');
-    });
-
-    const latestAssistant = progressMessages.findLast(
-      (msg): msg is ProgressMessage<AgentToolProgress> =>
-        hasProgressMessage(msg.data) && msg.data.message.type === 'assistant',
-    );
-
-    let tokens = null;
-    if (latestAssistant?.data.message.type === 'assistant') {
-      const usage = latestAssistant.data.message.message.usage;
-      tokens =
-        (usage.cache_creation_input_tokens ?? 0) +
-        (usage.cache_read_input_tokens ?? 0) +
-        usage.input_tokens +
-        usage.output_tokens;
-    }
-
-    return { toolUseCount, tokens };
-  };
-
   if (shouldUseCondensedMode) {
-    const { toolUseCount, tokens } = getProgressStats();
+    const { toolUseCount, tokens } = calculateAgentStats(progressMessages, 'tool_use');
 
     return (
       <MessageResponse height={1}>
@@ -562,7 +527,7 @@ export function renderToolUseProgressMessage(
     if (!hasProgressMessage(data)) {
       return false;
     }
-    return data.message.message.content.some((content: BetaContentBlock) => content.type === 'tool_use');
+    return progressBlocks(data.message).some(content => content.type === 'tool_use');
   });
 
   const firstData = progressMessages[0]?.data;
@@ -709,7 +674,11 @@ export function renderToolUseErrorMessage(
   );
 }
 
-function calculateAgentStats(progressMessages: ProgressMessage<Progress>[]): {
+// Compact display counts requests as they arrive. Grouped display counts completed results.
+function calculateAgentStats(
+  progressMessages: ProgressMessage<Progress>[],
+  kind: 'tool_use' | 'tool_result',
+): {
   toolUseCount: number;
   tokens: number | null;
 } {
@@ -719,8 +688,7 @@ function calculateAgentStats(progressMessages: ProgressMessage<Progress>[]): {
     }
     const message = msg.data.message;
     return (
-      message.type === 'user' &&
-      message.message.content.some((content: BetaContentBlock) => content.type === 'tool_result')
+      (kind !== 'tool_result' || message.type === 'user') && progressBlocks(message).some(block => block.type === kind)
     );
   });
 
@@ -729,16 +697,7 @@ function calculateAgentStats(progressMessages: ProgressMessage<Progress>[]): {
       hasProgressMessage(msg.data) && msg.data.message.type === 'assistant',
   );
 
-  let tokens = null;
-  if (latestAssistant?.data.message.type === 'assistant') {
-    const usage = latestAssistant.data.message.message.usage;
-    tokens =
-      (usage.cache_creation_input_tokens ?? 0) +
-      (usage.cache_read_input_tokens ?? 0) +
-      usage.input_tokens +
-      usage.output_tokens;
-  }
-
+  const tokens = latestAssistant ? progressTokens(latestAssistant.data.message) : null;
   return { toolUseCount, tokens };
 }
 
@@ -763,7 +722,7 @@ export function renderGroupedAgentToolUse(
 
   // Calculate stats for each agent
   const agentStats = toolUses.map(({ param, isResolved, isError, progressMessages, result }) => {
-    const stats = calculateAgentStats(progressMessages);
+    const stats = calculateAgentStats(progressMessages, 'tool_result');
     const lastToolInfo = extractLastToolInfo(progressMessages, tools);
     const parsedInput = inputSchema().safeParse(param.input);
 
@@ -918,9 +877,9 @@ export function extractLastToolInfo(progressMessages: ProgressMessage<Progress>[
       continue;
     }
     if (pm.data.message.type === 'assistant') {
-      for (const c of pm.data.message.message.content) {
+      for (const c of progressBlocks(pm.data.message)) {
         if (c.type === 'tool_use') {
-          toolUseByID.set(c.id, c as ToolUseBlockParam);
+          toolUseByID.set(c.id, c);
         }
       }
     }
@@ -959,13 +918,11 @@ export function extractLastToolInfo(progressMessages: ProgressMessage<Progress>[
       return false;
     }
     const message = msg.data.message;
-    return message.type === 'user' && message.message.content.some((c: BetaContentBlock) => c.type === 'tool_result');
+    return message.type === 'user' && progressBlocks(message).some(c => c.type === 'tool_result');
   });
 
   if (lastToolResult?.data.message.type === 'user') {
-    const toolResultBlock = lastToolResult.data.message.message.content.find(
-      (c: BetaContentBlock) => c.type === 'tool_result',
-    );
+    const toolResultBlock = progressBlocks(lastToolResult.data.message).find(c => c.type === 'tool_result');
 
     if (toolResultBlock?.type === 'tool_result') {
       // Look up the corresponding tool_use — already indexed above
