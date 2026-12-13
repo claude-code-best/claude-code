@@ -62,10 +62,10 @@ describe('installMacroFallback', () => {
 
 describe('configureRuntimeEnvironment', () => {
   test('disables corepack auto pinning and appends remote heap options', () => {
-    const env = {
+    const env: NodeJS.ProcessEnv = {
       CLAUDE_CODE_REMOTE: 'true',
       NODE_OPTIONS: '--trace-warnings',
-    } as NodeJS.ProcessEnv
+    }
 
     configureRuntimeEnvironment(env)
 
@@ -74,7 +74,7 @@ describe('configureRuntimeEnvironment', () => {
   })
 
   test('does not add remote options for local launches', () => {
-    const env = { NODE_OPTIONS: '' } as NodeJS.ProcessEnv
+    const env: NodeJS.ProcessEnv = { NODE_OPTIONS: '' }
 
     configureRuntimeEnvironment(env)
 
@@ -85,7 +85,7 @@ describe('configureRuntimeEnvironment', () => {
 
 describe('configureInteractiveStreams', () => {
   test('marks non-tty streams as interactive when enabled', () => {
-    const stream = {} as NodeJS.ReadStream
+    const stream: { isTTY?: boolean } = {}
 
     configureInteractiveStreams(true, [stream])
 
@@ -93,7 +93,7 @@ describe('configureInteractiveStreams', () => {
   })
 
   test('leaves streams unchanged when disabled', () => {
-    const stream = {} as NodeJS.ReadStream
+    const stream: { isTTY?: boolean } = {}
 
     configureInteractiveStreams(false, [stream])
 

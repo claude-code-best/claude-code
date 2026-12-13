@@ -1,7 +1,7 @@
 /**
  * Runtime bootstrap helpers used by the CLI entrypoint.
  *
- * Keeping environment setup in small, side-effect-free functions makes the
+ * Keeping environment setup in small, explicit functions makes the
  * entrypoint easy to exercise without importing the full command tree.
  */
 
@@ -33,7 +33,7 @@ export function installMacroFallback(
 
   Object.defineProperty(runtime, 'MACRO', {
     configurable: true,
-    enumerable: false,
+    enumerable: true,
     value: {
       VERSION: env.CLAUDE_CODE_VERSION || DEFAULT_VERSION,
       BUILD_TIME: now(),
@@ -54,17 +54,17 @@ export function installMacroFallback(
  */
 export function configureInteractiveStreams(
   enabled: boolean,
-  streams: readonly (NodeJS.ReadStream | NodeJS.WriteStream)[] = [
-    process.stdin,
-    process.stdout,
-    process.stderr,
-  ],
+  streams?: readonly { readonly isTTY?: boolean }[],
 ): void {
   if (!enabled) {
     return
   }
 
-  for (const stream of streams) {
+  for (const stream of streams ?? [
+    process.stdin,
+    process.stdout,
+    process.stderr,
+  ]) {
     if (stream.isTTY) {
       continue
     }
@@ -92,7 +92,7 @@ export function configureRuntimeEnvironment(
     return
   }
 
-  const existingNodeOptions = env.NODE_OPTIONS?.trim()
+  const existingNodeOptions = env.NODE_OPTIONS
   env.NODE_OPTIONS = existingNodeOptions
     ? `${existingNodeOptions} --max-old-space-size=8192`
     : '--max-old-space-size=8192'
