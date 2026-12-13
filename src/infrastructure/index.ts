@@ -1,5 +1,1 @@
-export {
-  NodeClock,
-  NodeIdGenerator,
-  NodeLogger,
-} from './runtime/nodeRuntime.js'
+export { nodeRuntime } from './runtime/nodeRuntime.js'

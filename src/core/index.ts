@@ -1,6 +1,5 @@
 export type { Clock } from './ports/clock.js'
 export type { IdGenerator } from './ports/idGenerator.js'
-export type { Logger } from './ports/logger.js'
 export type { RuntimePorts } from './ports/runtime.js'
 export { failure, success } from './result.js'
 export type { Failure, Result, Success } from './result.js'

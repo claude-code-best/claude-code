@@ -1,42 +1,24 @@
-import { randomUUID } from 'node:crypto'
-import type { Clock } from 'src/core/ports/clock.js'
-import type { IdGenerator } from 'src/core/ports/idGenerator.js'
-import type { Logger } from 'src/core/ports/logger.js'
+import { realpathSync } from 'node:fs'
+import { cwd } from 'node:process'
+import { randomUUID } from 'src/utils/crypto.js'
+import { failure, success, type RuntimePorts } from 'src/core/index.js'
 
-export class NodeClock implements Clock {
-  now(): Date {
-    return new Date()
-  }
-
-  nowMilliseconds(): number {
-    return Date.now()
-  }
-}
-
-export class NodeIdGenerator implements IdGenerator {
-  next(): string {
-    return randomUUID()
-  }
-}
-
-export class NodeLogger implements Logger {
-  debug(message: string, context?: Readonly<Record<string, unknown>>): void {
-    console.debug(message, context)
-  }
-
-  info(message: string, context?: Readonly<Record<string, unknown>>): void {
-    console.info(message, context)
-  }
-
-  warn(message: string, context?: Readonly<Record<string, unknown>>): void {
-    console.warn(message, context)
-  }
-
-  error(
-    message: string,
-    error?: unknown,
-    context?: Readonly<Record<string, unknown>>,
-  ): void {
-    console.error(message, error, context)
-  }
+/** Only the composition root imports this adapter. Preserve the browser UUID shim. */
+export const nodeRuntime: RuntimePorts = {
+  clock: { nowMilliseconds: () => Date.now() },
+  ids: { next: () => randomUUID() },
+  currentDirectory: () =>
+    typeof process !== 'undefined' &&
+    typeof process.cwd === 'function' &&
+    typeof realpathSync === 'function'
+      ? cwd()
+      : '',
+  canonicalize(path) {
+    try {
+      return success(realpathSync(path))
+    } catch (error) {
+      return failure(error)
+    }
+  },
+  internal: () => process.env.USER_TYPE === 'ant',
 }

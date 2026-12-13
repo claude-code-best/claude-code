@@ -6,6 +6,5 @@
  * process-wide Date implementation.
  */
 export interface Clock {
-  now(): Date
   nowMilliseconds(): number
 }

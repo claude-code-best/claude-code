@@ -1,1 +1,1 @@
-export { createRuntime } from './runtime/createRuntime.js'
+export { resolveProjectDirectory } from './runtime/resolveProjectDirectory.js'

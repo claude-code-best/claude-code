@@ -1,15 +1,12 @@
 import type { Clock } from './clock.js'
 import type { IdGenerator } from './idGenerator.js'
-import type { Logger } from './logger.js'
+import type { Result } from '../result.js'
 
-/**
- * Process-level capabilities required by application services.
- *
- * A runtime is deliberately made up of ports instead of exposing Bun, Node,
- * or browser globals to the application layer.
- */
+/** Process-dependent inputs for constructing an isolated CLI session. */
 export interface RuntimePorts {
-  clock: Clock
-  ids: IdGenerator
-  logger: Logger
+  readonly clock: Clock
+  readonly ids: IdGenerator
+  readonly currentDirectory: () => string
+  readonly canonicalize: (path: string) => Result<string, unknown>
+  readonly internal: () => boolean
 }
