@@ -21,15 +21,16 @@ import type { AccountInfo } from '../../utils/config.js'
 import { getGlobalConfig, saveGlobalConfig } from '../../utils/config.js'
 import { logForDebugging } from '../../utils/debug.js'
 import { getOauthProfileFromOauthToken } from './getOauthProfile.js'
+import { mapGrant, mapProfile } from './tokenMapping.js'
 import type {
   BillingType,
-  OAuthProfileResponse,
+  OAuthProfileInfo,
   OAuthTokenExchangeResponse,
   OAuthTokens,
-  RateLimitTier,
-  SubscriptionType,
   UserRolesResponse,
 } from './types.js'
+
+export { parseScopes } from './tokenMapping.js'
 
 /**
  * Check if the user has Claude.ai authentication scope
@@ -37,10 +38,6 @@ import type {
  */
 export function shouldUseClaudeAIAuth(scopes: string[] | undefined): boolean {
   return Boolean(scopes?.includes(CLAUDE_AI_INFERENCE_SCOPE))
-}
-
-export function parseScopes(scopeString?: string): string[] {
-  return scopeString?.split(' ').filter(Boolean) ?? []
 }
 
 export function buildAuthUrl({
@@ -127,10 +124,14 @@ export async function exchangeCodeForTokens(
     requestBody.expires_in = expiresIn
   }
 
-  const response = await axios.post(getOauthConfig().TOKEN_URL, requestBody, {
-    headers: { 'Content-Type': 'application/json' },
-    timeout: 15000,
-  })
+  const response = await axios.post<OAuthTokenExchangeResponse>(
+    getOauthConfig().TOKEN_URL,
+    requestBody,
+    {
+      headers: { 'Content-Type': 'application/json' },
+      timeout: 15000,
+    },
+  )
 
   if (response.status !== 200) {
     throw new Error(
@@ -163,24 +164,21 @@ export async function refreshOAuthToken(
   }
 
   try {
-    const response = await axios.post(getOauthConfig().TOKEN_URL, requestBody, {
-      headers: { 'Content-Type': 'application/json' },
-      timeout: 15000,
-    })
+    const response = await axios.post<OAuthTokenExchangeResponse>(
+      getOauthConfig().TOKEN_URL,
+      requestBody,
+      {
+        headers: { 'Content-Type': 'application/json' },
+        timeout: 15000,
+      },
+    )
 
     if (response.status !== 200) {
       throw new Error(`Token refresh failed: ${response.statusText}`)
     }
 
-    const data = response.data as OAuthTokenExchangeResponse
-    const {
-      access_token: accessToken,
-      refresh_token: newRefreshToken = refreshToken,
-      expires_in: expiresIn,
-    } = data
-
-    const expiresAt = Date.now() + expiresIn * 1000
-    const scopes = parseScopes(data.scope)
+    const data = response.data
+    const issuedAtMs = Date.now()
 
     logEvent('tengu_oauth_token_refresh_success', {})
 
@@ -208,7 +206,7 @@ export async function refreshOAuthToken(
 
     const profileInfo = haveProfileAlready
       ? null
-      : await fetchProfileInfo(accessToken)
+      : await fetchProfileInfo(data.access_token)
 
     // Update the stored properties if they have changed
     if (profileInfo && config.oauthAccount) {
@@ -238,24 +236,18 @@ export async function refreshOAuthToken(
       }
     }
 
-    return {
-      accessToken,
-      refreshToken: newRefreshToken,
-      expiresAt,
-      scopes,
-      subscriptionType:
-        profileInfo?.subscriptionType ?? existing?.subscriptionType ?? null,
-      rateLimitTier:
-        profileInfo?.rateLimitTier ?? existing?.rateLimitTier ?? null,
-      profile: profileInfo?.rawProfile,
-      tokenAccount: data.account
-        ? {
-            uuid: data.account.uuid,
-            emailAddress: data.account.email_address,
-            organizationUuid: data.organization?.uuid,
-          }
-        : undefined,
-    }
+    return mapGrant(
+      data,
+      {
+        subscriptionType:
+          profileInfo?.subscriptionType ?? existing?.subscriptionType ?? null,
+        rateLimitTier:
+          profileInfo?.rateLimitTier ?? existing?.rateLimitTier ?? null,
+        rawProfile: profileInfo?.rawProfile,
+      },
+      issuedAtMs,
+      refreshToken,
+    )
   } catch (error) {
     const responseBody =
       axios.isAxiosError(error) && error.response?.data
@@ -276,14 +268,17 @@ export async function refreshOAuthToken(
 export async function fetchAndStoreUserRoles(
   accessToken: string,
 ): Promise<void> {
-  const response = await axios.get(getOauthConfig().ROLES_URL, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  })
+  const response = await axios.get<UserRolesResponse>(
+    getOauthConfig().ROLES_URL,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    },
+  )
 
   if (response.status !== 200) {
     throw new Error(`Failed to fetch user roles: ${response.statusText}`)
   }
-  const data = response.data as UserRolesResponse
+  const data = response.data
   const config = getGlobalConfig()
 
   if (!config.oauthAccount) {
@@ -312,9 +307,13 @@ export async function createAndStoreApiKey(
   accessToken: string,
 ): Promise<string | null> {
   try {
-    const response = await axios.post(getOauthConfig().API_KEY_URL, null, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    })
+    const response = await axios.post<{ raw_key?: string }>(
+      getOauthConfig().API_KEY_URL,
+      null,
+      {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      },
+    )
 
     const apiKey = response.data?.raw_key
     if (apiKey) {
@@ -352,71 +351,13 @@ export function isOAuthTokenExpired(expiresAt: number | null): boolean {
   return expiresWithBuffer >= expiresAt
 }
 
-export async function fetchProfileInfo(accessToken: string): Promise<{
-  subscriptionType: SubscriptionType | null
-  displayName?: string
-  rateLimitTier: RateLimitTier | null
-  hasExtraUsageEnabled: boolean | null
-  billingType: BillingType | null
-  accountCreatedAt?: string
-  subscriptionCreatedAt?: string
-  rawProfile?: OAuthProfileResponse
-}> {
+export async function fetchProfileInfo(
+  accessToken: string,
+): Promise<OAuthProfileInfo> {
   const profile = await getOauthProfileFromOauthToken(accessToken)
-  const orgType = profile?.organization?.organization_type
-
-  // Reuse the logic from fetchSubscriptionType
-  let subscriptionType: SubscriptionType | null = null
-  switch (orgType) {
-    case 'claude_max':
-      subscriptionType = 'max'
-      break
-    case 'claude_pro':
-      subscriptionType = 'pro'
-      break
-    case 'claude_enterprise':
-      subscriptionType = 'enterprise'
-      break
-    case 'claude_team':
-      subscriptionType = 'team'
-      break
-    default:
-      // Return null for unknown organization types
-      subscriptionType = null
-      break
-  }
-
-  const result: {
-    subscriptionType: SubscriptionType | null
-    displayName?: string
-    rateLimitTier: RateLimitTier | null
-    hasExtraUsageEnabled: boolean | null
-    billingType: BillingType | null
-    accountCreatedAt?: string
-    subscriptionCreatedAt?: string
-  } = {
-    subscriptionType,
-    rateLimitTier: profile?.organization?.rate_limit_tier ?? null,
-    hasExtraUsageEnabled:
-      profile?.organization?.has_extra_usage_enabled ?? null,
-    billingType: profile?.organization?.billing_type ?? null,
-  }
-
-  if (profile?.account?.display_name) {
-    result.displayName = profile.account.display_name
-  }
-
-  if (profile?.account?.created_at) {
-    result.accountCreatedAt = profile.account.created_at
-  }
-
-  if (profile?.organization?.subscription_created_at) {
-    result.subscriptionCreatedAt = profile.organization.subscription_created_at
-  }
-
+  const result = mapProfile(profile)
   logEvent('tengu_oauth_profile_fetch_success', {})
-
-  return { ...result, rawProfile: profile }
+  return result
 }
 
 /**
