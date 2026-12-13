@@ -20,10 +20,20 @@ import {
   type GitHubActionsMetadata,
   getUserForGrowthBook,
 } from '../../utils/user.js'
-import {
-  is1PEventLoggingEnabled,
-  logGrowthBookExperimentTo1P,
-} from './firstPartyEventLogger.js'
+import { is1PEventLoggingEnabled } from './config.js'
+
+/**
+ * GrowthBook experiment event data for logging
+ */
+export type GrowthBookExperimentData = {
+  experimentId: string
+  variationId: number
+  userAttributes?: GrowthBookUserAttributes
+  experimentMetadata?: Record<string, unknown>
+}
+
+const exposures = createSignal<[GrowthBookExperimentData]>()
+export const onExperimentExposure = exposures.subscribe
 
 /**
  * User attributes sent to GrowthBook for targeting.
@@ -302,7 +312,7 @@ function logExposureForFeature(feature: string): void {
   const expData = experimentDataByFeature.get(feature)
   if (expData) {
     loggedExposures.add(feature)
-    logGrowthBookExperimentTo1P({
+    exposures.emit({
       experimentId: expData.experimentId,
       variationId: expData.variationId,
       userAttributes: getUserAttributes(),

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { getBinaryName, resolveNativePlatform } from '../platform.js'
 
 describe('native binary selection', () => {
-  for (const arch of ['x64', 'arm64']) {
+  for (const arch of ['x64', 'arm64'] as const) {
     test(`Linux ${arch} selects a libc-specific artifact`, () => {
       expect(resolveNativePlatform('linux', arch, () => false)).toBe(
         `linux-${arch}`,

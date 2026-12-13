@@ -1,3 +1,4 @@
+import { getModelStrings } from '../../utils/model/modelStrings.js'
 import { getIsNonInteractiveSession } from '../../bootstrap/state.js'
 import { getSystemContext, getUserContext } from '../../context.js'
 import { initializeAnalyticsGates } from '../../services/analytics/sink.js'
@@ -76,7 +77,7 @@ export function startDeferredPrefetches(): void {
     isEnvTruthy(process.env.CLAUDE_CODE_USE_BEDROCK) &&
     !isEnvTruthy(process.env.CLAUDE_CODE_SKIP_BEDROCK_AUTH)
   ) {
-    void prefetchAwsCredentialsAndBedRockInfoIfSafe()
+    prefetchAwsCredentialsAndBedRockInfoIfSafe(getModelStrings)
   }
   if (
     isEnvTruthy(process.env.CLAUDE_CODE_USE_VERTEX) &&

@@ -23,7 +23,10 @@ mock.module('../../../services/tips/tipRegistry.js', () => ({
   getRelevantTips: record('tips'),
 }))
 mock.module('../../../utils/auth.js', () => ({
-  prefetchAwsCredentialsAndBedRockInfoIfSafe: record('aws'),
+  prefetchAwsCredentialsAndBedRockInfoIfSafe: (load: () => void) => {
+    calls.push('aws')
+    load()
+  },
   prefetchGcpCredentialsIfSafe: record('gcp'),
 }))
 mock.module('../../../utils/config.js', () => ({
@@ -35,6 +38,9 @@ mock.module('../../../utils/config.js', () => ({
 mock.module('../../../utils/cwd.js', () => ({ getCwd: () => '/fixture' }))
 mock.module('../../../utils/diagLogs.js', () => ({
   logForDiagnosticsNoPII: () => {},
+}))
+mock.module('../../../utils/model/modelStrings.js', () => ({
+  getModelStrings: record('modelIds'),
 }))
 mock.module('../../../utils/model/modelCapabilities.js', () => ({
   refreshModelCapabilities: record('models'),
@@ -136,11 +142,13 @@ describe('interactive session startup', () => {
     startDeferredPrefetches()
     expect(calls).toContain('gcp')
     expect(calls).not.toContain('aws')
+    expect(calls).not.toContain('modelIds')
     calls.length = 0
     process.env.CLAUDE_CODE_SKIP_BEDROCK_AUTH = '0'
     process.env.CLAUDE_CODE_SKIP_VERTEX_AUTH = '1'
     startDeferredPrefetches()
     expect(calls).toContain('aws')
+    expect(calls).toContain('modelIds')
     expect(calls).not.toContain('gcp')
   })
 })

@@ -9,7 +9,6 @@ import {
   type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
   logEvent,
 } from 'src/services/analytics/index.js'
-import { getModelStrings } from 'src/utils/model/modelStrings.js'
 import {
   getAPIProvider,
   isThirdPartyAPIProvider,
@@ -1015,7 +1014,9 @@ export function prefetchGcpCredentialsIfSafe(): void {
  *
  * Returns void to prevent misuse - use refreshAndGetAwsCredentials() to actually retrieve credentials.
  */
-export function prefetchAwsCredentialsAndBedRockInfoIfSafe(): void {
+export function prefetchAwsCredentialsAndBedRockInfoIfSafe(
+  prefetchModelIds: () => void,
+): void {
   // Check if either AWS command is configured
   const awsAuthRefresh = getConfiguredAwsAuthRefresh()
   const awsCredentialExport = getConfiguredAwsCredentialExport()
@@ -1039,7 +1040,7 @@ export function prefetchAwsCredentialsAndBedRockInfoIfSafe(): void {
 
   // Safe to prefetch - either not from project settings or trust already established
   void refreshAndGetAwsCredentials()
-  getModelStrings()
+  prefetchModelIds()
 }
 
 /** @private Use {@link getAnthropicApiKey} or {@link getAnthropicApiKeyWithSource} */
