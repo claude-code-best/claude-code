@@ -10,7 +10,11 @@ import type { MCPServerConnection } from '../services/mcp/types.js'
 import type { AppState } from '../state/AppState.js'
 import type { AgentDefinition } from '@claude-code-best/builtin-tools/tools/AgentTool/loadAgentsDir.js'
 import type { OrphanedPermission } from '../types/textInputTypes.js'
+import type { QueryDeps } from './deps.js'
+
 export type QueryEngineConfig = {
+  /** Optional provider and compaction dependencies for embedding and replay. */
+  deps?: QueryDeps
   cwd: string
   tools: Tools
   commands: Command[]

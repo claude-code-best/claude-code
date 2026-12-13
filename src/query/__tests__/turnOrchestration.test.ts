@@ -97,6 +97,12 @@ describe('transcript lifecycle', () => {
       record: async messages => {
         ops.push('write-' + messages.length)
       },
+      remove: async () => {
+        throw Error('unexpected rollback')
+      },
+      reportError: error => {
+        throw error
+      },
       eager: () => true,
       bare: () => false,
       flush: async () => {
@@ -126,6 +132,12 @@ describe('transcript lifecycle', () => {
         writes++
         return pending.promise
       },
+      remove: async () => {
+        throw Error('unexpected rollback')
+      },
+      reportError: error => {
+        throw error
+      },
       eager: () => true,
       bare: () => true,
       flush: async () => {
@@ -141,6 +153,38 @@ describe('transcript lifecycle', () => {
     } finally {
       pending.resolve()
     }
+  })
+
+  test('rollback waits for streaming writes and recognizes cloned fragments by UUID', async () => {
+    const store = [user()]
+    const partial = assistant()
+    const pending = Promise.withResolvers<void>()
+    const ops: string[] = []
+    const transcript = new TurnTranscript(store, {
+      record: () => pending.promise,
+      eager: () => false,
+      bare: () => false,
+      reportError: error => {
+        throw error
+      },
+      flush: async () => {
+        ops.push('flush')
+      },
+      remove: async uuid => {
+        ops.push(uuid)
+      },
+    })
+    await transcript.recordMessage(partial, store)
+    store.push(partial)
+    const rollback = transcript.discardAssistant(store, { ...partial })
+    await Promise.resolve()
+    expect(ops).toEqual([])
+    pending.resolve()
+    await rollback
+    await transcript.discardAssistant(store, partial)
+    expect(ops).toEqual(['flush', partial.uuid])
+    expect(store).toHaveLength(1)
+    expect(transcript.messages).toEqual(store)
   })
 
   test('disabled persistence keeps just conversation messages in the snapshot', async () => {

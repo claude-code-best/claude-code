@@ -59,11 +59,12 @@ import {
 } from './utils/fileStateCache.js'
 import { headlessProfilerCheckpoint } from './utils/headlessProfiler.js'
 import { registerStructuredOutputEnforcement } from './utils/hooks/hookHelpers.js'
-import { getInMemoryErrors } from './utils/log.js'
+import { getInMemoryErrors, logError } from './utils/log.js'
 import { loadAllPluginsCacheOnly } from './utils/plugins/pluginLoader.js'
 import { setCwd } from './utils/Shell.js'
 import {
   flushSessionStorage,
+  removeTranscriptMessage,
   recordTranscript,
 } from './utils/sessionStorage.js'
 import {
@@ -230,6 +231,8 @@ export class QueryEngine {
         ? {
             record: recordTranscript,
             flush: flushSessionStorage,
+            remove: removeTranscriptMessage,
+            reportError: logError,
             eager: () =>
               isEnvTruthy(process.env.CLAUDE_CODE_EAGER_FLUSH) ||
               isEnvTruthy(process.env.CLAUDE_CODE_IS_COWORK),
@@ -356,6 +359,7 @@ export class QueryEngine {
       toolUseContext: processUserInputContext,
       fallbackModel,
       querySource: 'sdk',
+      deps: this.config.deps,
       maxTurns,
       taskBudget,
     })) {
@@ -472,7 +476,12 @@ export class QueryEngine {
           }
           break
 
-        // Tombstones and request-start events are internal control messages.
+        case 'tombstone':
+          await transcript.discardAssistant(
+            this.mutableMessages,
+            message.message,
+          )
+          break
       }
 
       const limit = queryLimit({
