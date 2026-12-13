@@ -135,6 +135,12 @@ for (const path of sources) {
     files.has(path.replace(/\.j(sx?)$/, '.t$1'))
   )
     errors.push('Duplicate JS entry point ' + path)
+  if (
+    isProduct &&
+    path.endsWith('.d.ts') &&
+    ['.ts', '.tsx'].some(suffix => files.has(path.slice(0, -5) + suffix))
+  )
+    errors.push('Shadowed type declaration ' + path)
   const targets = new Set<string>()
   if (isProduct) graph.set(path, targets)
   let any = 0
