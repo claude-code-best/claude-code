@@ -2,7 +2,7 @@ import figures from 'figures';
 import * as React from 'react';
 import { useTerminalSize } from '../hooks/useTerminalSize.js';
 import { Box, Text, stringWidth } from '@anthropic/ink';
-import { useAppState } from '../state/AppState.js';
+import { useAppState } from '../state/appStateAccess.js';
 import { isInProcessTeammateTask } from '../tasks/InProcessTeammateTask/types.js';
 import {
   AGENT_COLOR_TO_THEME_COLOR,

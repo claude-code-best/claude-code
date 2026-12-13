@@ -6,7 +6,7 @@ import type { ThemeName } from 'src/utils/theme.js';
 import type { Command } from '../../commands.js';
 import { BLACK_CIRCLE } from '../../constants/figures.js';
 import { Box, Text, stringWidth, useTheme } from '@anthropic/ink';
-import { useAppStateMaybeOutsideOfProvider } from '../../state/AppState.js';
+import { useAppStateMaybeOutsideOfProvider } from '../../state/appStateAccess.js';
 import { findToolByName, type Tool, type ToolProgressData, type Tools } from '../../Tool.js';
 import type { ProgressMessage } from '../../types/message.js';
 import { useIsClassifierChecking } from '../../utils/classifierApprovalsHook.js';

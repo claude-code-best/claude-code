@@ -3,13 +3,13 @@ import { rm } from 'node:fs'
 import { appendFile, copyFile, mkdir } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative } from 'node:path'
 import { getCwdState } from '../../bootstrap/state.js'
-import type { CompletionBoundary } from '../../state/AppStateStore.js'
+import type { AppState } from '../../state/AppStateStore.js'
 import {
-  type AppState,
+  type CompletionBoundary,
   IDLE_SPECULATION_STATE,
   type SpeculationResult,
   type SpeculationState,
-} from '../../state/AppStateStore.js'
+} from '../../state/speculation.js'
 import { commandHasAnyCd } from '@claude-code-best/builtin-tools/tools/BashTool/bashPermissions.js'
 import { checkReadOnlyConstraints } from '@claude-code-best/builtin-tools/tools/BashTool/readOnlyValidation.js'
 import type { SpeculationAcceptMessage } from '../../types/logs.js'

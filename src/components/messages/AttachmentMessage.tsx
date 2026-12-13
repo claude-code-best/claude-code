@@ -5,7 +5,7 @@ import { FilePathLink } from '../FilePathLink.js';
 import { toInkColor } from '../../utils/ink.js';
 import type { Attachment } from 'src/utils/attachments.js';
 import type { NullRenderingAttachmentType } from './nullRenderingAttachments.js';
-import { useAppState } from '../../state/AppState.js';
+import { useAppState } from '../../state/appStateAccess.js';
 import { getDisplayPath } from 'src/utils/file.js';
 import { formatFileSize } from 'src/utils/format.js';
 import { MessageResponse } from '../MessageResponse.js';
