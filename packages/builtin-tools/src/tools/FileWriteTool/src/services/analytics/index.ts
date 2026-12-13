@@ -1,2 +1,1 @@
-// Auto-generated type stub — replace with real implementation
-export type logEvent = any
+export type logEvent = typeof import('src/services/analytics/index.js').logEvent

@@ -1,2 +1,1 @@
-// Auto-generated type stub — replace with real implementation
-export type AppState = any
+export type { AppState } from 'src/state/AppState.js'

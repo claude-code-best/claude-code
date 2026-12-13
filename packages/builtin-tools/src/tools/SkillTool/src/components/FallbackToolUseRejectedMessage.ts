@@ -1,2 +1,2 @@
-// Auto-generated type stub — replace with real implementation
-export type FallbackToolUseRejectedMessage = any
+export type FallbackToolUseRejectedMessage =
+  typeof import('src/components/FallbackToolUseRejectedMessage.js').FallbackToolUseRejectedMessage

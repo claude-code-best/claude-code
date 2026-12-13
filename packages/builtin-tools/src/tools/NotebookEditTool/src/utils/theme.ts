@@ -1,2 +1,1 @@
-// Auto-generated type stub — replace with real implementation
-export type ThemeName = any
+export type { ThemeName } from 'src/utils/theme.js'

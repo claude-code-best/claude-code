@@ -1,2 +1,2 @@
-// Auto-generated type stub — replace with real implementation
-export type MessageResponse = any
+export type MessageResponse =
+  typeof import('src/components/MessageResponse.js').MessageResponse

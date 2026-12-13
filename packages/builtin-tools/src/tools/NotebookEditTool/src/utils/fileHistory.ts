@@ -1,3 +1,4 @@
-// Auto-generated type stub — replace with real implementation
-export type fileHistoryEnabled = any
-export type fileHistoryTrackEdit = any
+export type fileHistoryEnabled =
+  typeof import('src/utils/fileHistory.js').fileHistoryEnabled
+export type fileHistoryTrackEdit =
+  typeof import('src/utils/fileHistory.js').fileHistoryTrackEdit

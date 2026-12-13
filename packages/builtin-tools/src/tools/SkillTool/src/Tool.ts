@@ -1,8 +1,9 @@
-// Auto-generated type stub — replace with real implementation
-export type Tool = any
-export type ToolCallProgress = any
-export type ToolResult = any
-export type ToolUseContext = any
-export type ValidationResult = any
-export type buildTool = any
-export type ToolDef = any
+export type {
+  Tool,
+  ToolCallProgress,
+  ToolResult,
+  ToolUseContext,
+  ValidationResult,
+  ToolDef,
+} from 'src/Tool.js'
+export type buildTool = typeof import('src/Tool.js').buildTool

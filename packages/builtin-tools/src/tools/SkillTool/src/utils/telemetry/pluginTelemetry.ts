@@ -1,2 +1,2 @@
-// Auto-generated type stub — replace with real implementation
-export type buildPluginCommandTelemetryFields = any
+export type buildPluginCommandTelemetryFields =
+  typeof import('src/utils/telemetry/pluginTelemetry.js').buildPluginCommandTelemetryFields

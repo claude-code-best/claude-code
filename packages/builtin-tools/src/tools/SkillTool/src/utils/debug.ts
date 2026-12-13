@@ -1,2 +1,2 @@
-// Auto-generated type stub — replace with real implementation
-export type logForDebugging = any
+export type logForDebugging =
+  typeof import('src/utils/debug.js').logForDebugging
