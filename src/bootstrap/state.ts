@@ -422,10 +422,23 @@ function getInitialState(): State {
 // AND ESPECIALLY HERE
 const STATE: State = getInitialState()
 
+/**
+ * Return the active session identifier for the current conversation.
+ *
+ * The session ID is the durable key used throughout the app for transcript
+ * paths, plan state, and cross-session attribution.
+ */
 export function getSessionId(): SessionId {
   return STATE.sessionId
 }
 
+/**
+ * Create a fresh session ID and optionally preserve the previous one as the
+ * parent session.
+ *
+ * This is used when a user starts a new logical conversation while keeping the
+ * prior transcript available for ancestry and audit paths.
+ */
 export function regenerateSessionId(
   options: { setCurrentAsParent?: boolean } = {},
 ): SessionId {
@@ -443,6 +456,10 @@ export function regenerateSessionId(
   return STATE.sessionId
 }
 
+/**
+ * Return the parent session ID, if the active session was forked or resumed
+ * from a prior conversation.
+ */
 export function getParentSessionId(): SessionId | undefined {
   return STATE.parentSessionId
 }
@@ -491,6 +508,11 @@ export function getSessionProjectDir(): string | null {
   return STATE.sessionProjectDir
 }
 
+/**
+ * Return the original working directory captured when the session first booted.
+ * This value is stable for session-scoped path resolution and cross-project
+ * resume logic.
+ */
 export function getOriginalCwd(): string {
   return STATE.originalCwd
 }
@@ -506,6 +528,12 @@ export function getProjectRoot(): string {
   return STATE.projectRoot
 }
 
+/**
+ * Update the original working directory for the active session.
+ *
+ * The tuple of path values is normalized to NFC so that equivalent Unicode
+ * paths do not drift across different code paths.
+ */
 export function setOriginalCwd(cwd: string): void {
   STATE.originalCwd = cwd.normalize('NFC')
 }
@@ -518,18 +546,32 @@ export function setProjectRoot(cwd: string): void {
   STATE.projectRoot = cwd.normalize('NFC')
 }
 
+/**
+ * Return the current working directory tracked for the active session.
+ */
 export function getCwdState(): string {
   return STATE.cwd
 }
 
+/**
+ * Update the currently tracked working directory after path changes or
+ * worktree transitions.
+ */
 export function setCwdState(cwd: string): void {
   STATE.cwd = cwd.normalize('NFC')
 }
 
+/**
+ * Return the Direct Connect server URL, if one has been configured for this
+ * session.
+ */
 export function getDirectConnectServerUrl(): string | undefined {
   return STATE.directConnectServerUrl
 }
 
+/**
+ * Configure the Direct Connect server URL that the current session should use.
+ */
 export function setDirectConnectServerUrl(url: string): void {
   STATE.directConnectServerUrl = url
 }

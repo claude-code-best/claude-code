@@ -123,6 +123,20 @@ The build uses code splitting (`build.ts`), outputting to `dist/` (entry `dist/c
 
 The build output runs on both Bun and Node.js — you can publish to a private registry and run directly.
 
+### Quality checks
+
+Before submitting or validating a change, the repo expects:
+
+```bash
+bun run typecheck
+bun run lint:fix
+bun run test
+# or the single gate used by CI/premerge:
+bun run precheck
+```
+
+`precheck` combines typechecking, Biome fixes, and test execution so the project health reflects the current state of the codebase.
+
 If you encounter a bug, please open an issue — we'll prioritize it.
 
 ### First-time Setup /login
