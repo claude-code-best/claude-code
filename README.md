@@ -143,6 +143,20 @@ bun run build
 
 构建出的版本 bun 和 node 都可以启动, 你 publish 到私有源可以直接启动
 
+### ✅ 质量检查
+
+提交或实验性改动时，推荐运行：
+
+```bash
+bun run typecheck
+bun run lint:fix
+bun run test
+# 或统一做一次全量门禁：
+bun run precheck
+```
+
+`precheck` 会聚合类型检查、Biome 自动修复和测试，能更准确地反映当前仓库状态。
+
 如果遇到 bug 请直接提一个 issues, 我们优先解决
 
 ### 👤 新人配置 /login
