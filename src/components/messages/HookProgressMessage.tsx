@@ -1,4 +1,4 @@
-import * as React from 'react';
+import type * as React from 'react';
 import type { HookEvent } from 'src/entrypoints/agentSdkTypes.js';
 import type { buildMessageLookups } from 'src/utils/messages.js';
 import { Box, Text } from '@anthropic/ink';

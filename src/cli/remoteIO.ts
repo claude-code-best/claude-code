@@ -1,6 +1,6 @@
 import type { StdoutMessage } from 'src/entrypoints/sdk/controlTypes.js'
-import { PassThrough } from 'stream'
-import { URL } from 'url'
+import { PassThrough } from 'node:stream'
+import { URL } from 'node:url'
 import { getSessionId } from '../bootstrap/state.js'
 import { getPollIntervalConfig } from '../bridge/pollConfig.js'
 import { registerCleanup } from '../utils/cleanupRegistry.js'
@@ -231,7 +231,7 @@ export class RemoteIO extends StructuredIO {
    * bridge parent can detect permission requests. Other messages are echoed only
    * in debug mode.
    */
-  async write(message: StdoutMessage): Promise<void> {
+  override async write(message: StdoutMessage): Promise<void> {
     if (this.ccrClient) {
       await this.ccrClient.writeEvent(message)
     } else {

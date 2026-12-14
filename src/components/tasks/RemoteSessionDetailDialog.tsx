@@ -23,7 +23,7 @@ import { Select } from '../CustomSelect/select.js';
 import { Byline, Dialog, KeyboardShortcutHint } from '@anthropic/ink';
 import { Message } from '../Message.js';
 import { formatReviewStageCounts, RemoteSessionProgress } from './RemoteSessionProgress.js';
-import { AssistantMessage } from 'src/types/message.js';
+import type { AssistantMessage } from 'src/types/message.js';
 
 type Props = {
   session: DeepImmutable<RemoteAgentTaskState>;

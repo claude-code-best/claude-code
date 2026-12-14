@@ -1,5 +1,5 @@
 import chalk from 'chalk';
-import type { UUID } from 'crypto';
+import type { UUID } from 'node:crypto';
 import * as React from 'react';
 import { getSessionId } from '../../bootstrap/state.js';
 import type { CommandResultDisplay } from '../../commands.js';

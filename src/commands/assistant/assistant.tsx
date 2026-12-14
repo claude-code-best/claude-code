@@ -1,6 +1,6 @@
-import * as React from 'react';
+import type * as React from 'react';
 import { useState } from 'react';
-import { resolve } from 'path';
+import { resolve } from 'node:path';
 import { Box, Text } from '@anthropic/ink';
 import { Dialog } from '../../components/design-system/Dialog.js';
 import { ListItem } from '../../components/design-system/ListItem.js';

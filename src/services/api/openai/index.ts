@@ -1,5 +1,4 @@
 import type {
-  BetaToolUnion,
   BetaMessage,
   BetaUsage,
 } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
@@ -35,7 +34,6 @@ import {
   type ResponsesReasoningEffort,
 } from './responsesAdapter.js'
 import { normalizeMessagesForAPI } from '../../../utils/messages.js'
-import { toolToAPISchema } from '../../../utils/api.js'
 import {
   getEmptyToolPermissionContext,
   toolMatchesName,
@@ -60,8 +58,11 @@ export {
   buildOpenAIRequestBody,
 }
 import { getModelMaxOutputTokens } from '../../../utils/context.js'
-import type { Options } from '../claude.js'
-import { randomUUID } from 'crypto'
+import type { Options } from '../queryTypes.js'
+import { ProviderContent } from '../providerContent.js'
+import { toolToAPISchema } from '../../../utils/api.js'
+import { buildProviderTools } from '../providerTools.js'
+import { randomUUID } from 'node:crypto'
 import {
   createAssistantAPIErrorMessage,
   createUserMessage,
@@ -148,9 +149,9 @@ function isOpenAIConvertibleMessage(
  */
 function assembleFinalAssistantOutputs(params: {
   partialMessage: BetaMessage | null
-  contentBlocks: Record<number, Record<string, unknown>>
+  contentBlocks: ProviderContent
   tools: Tools
-  agentId: string | undefined
+  agentId: AgentId | undefined
   usage: {
     input_tokens: number
     output_tokens: number
@@ -171,20 +172,13 @@ function assembleFinalAssistantOutputs(params: {
   } = params
   const outputs: (AssistantMessage | SystemAPIErrorMessage)[] = []
 
-  const allBlocks = Object.keys(contentBlocks)
-    .sort((a, b) => Number(a) - Number(b))
-    .map(k => contentBlocks[Number(k)])
-    .filter(Boolean)
+  const allBlocks = contentBlocks.ordered()
 
   if (allBlocks.length > 0 && partialMessage) {
     outputs.push({
       message: {
         ...partialMessage,
-        content: normalizeContentFromAPI(
-          allBlocks as unknown as BetaMessage['content'],
-          tools,
-          agentId as AgentId | undefined,
-        ),
+        content: normalizeContentFromAPI(allBlocks, tools, agentId),
         usage,
         stop_reason: stopReason,
         stop_sequence: null,
@@ -269,27 +263,10 @@ export async function* queryModelOpenAI(
     }
 
     // 6. Build tool schemas with deferLoading flag
-    const toolSchemas = await Promise.all(
-      filteredTools.map(tool =>
-        toolToAPISchema(tool, {
-          getToolPermissionContext: options.getToolPermissionContext,
-          tools,
-          agents: options.agents,
-          allowedAgentTypes: options.allowedAgentTypes,
-          model: options.model,
-          deferLoading: useSearchExtraTools && deferredToolNames.has(tool.name),
-        }),
-      ),
-    )
-
-    // 7. Filter out non-standard tools (server tools like advisor)
-    const standardTools = toolSchemas.filter(
-      (t): t is BetaToolUnion & { type: string } => {
-        const anyT = t as unknown as Record<string, unknown>
-        return (
-          anyT.type !== 'advisor_20260301' && anyT.type !== 'computer_20250124'
-        )
-      },
+    const { toolSchemas, standardTools } = await buildProviderTools(
+      { tools, selected: filteredTools, deferred: deferredToolNames },
+      options,
+      toolToAPISchema,
     )
 
     // 8. Convert messages and tools to OpenAI format
@@ -412,7 +389,7 @@ export async function* queryModelOpenAI(
     //     AssistantMessage + StreamEvent (matching the Anthropic path behavior)
 
     // Accumulate content blocks and usage, same as the Anthropic path in claude.ts
-    const contentBlocks: Record<number, Record<string, unknown>> = {}
+    const contentBlocks = new ProviderContent()
     const collectedMessages: AssistantMessage[] = []
     let partialMessage: BetaMessage | null = null
     let stopReason: string | null = null
@@ -438,38 +415,10 @@ export async function* queryModelOpenAI(
           }
           break
         }
-        case 'content_block_start': {
-          const idx = event.index
-          const cb = event.content_block
-          if (cb.type === 'tool_use') {
-            contentBlocks[idx] = { ...cb, input: '' }
-          } else if (cb.type === 'text') {
-            contentBlocks[idx] = { ...cb, text: '' }
-          } else if (cb.type === 'thinking') {
-            contentBlocks[idx] = { ...cb, thinking: '', signature: '' }
-          } else {
-            contentBlocks[idx] = { ...cb }
-          }
+        case 'content_block_start':
+        case 'content_block_delta':
+          contentBlocks.accept(event)
           break
-        }
-        case 'content_block_delta': {
-          const idx = event.index
-          const delta = event.delta
-          const block = contentBlocks[idx]
-          if (!block) break
-          if (delta.type === 'text_delta') {
-            block.text = ((block.text as string | undefined) || '') + delta.text
-          } else if (delta.type === 'input_json_delta') {
-            block.input =
-              ((block.input as string | undefined) || '') + delta.partial_json
-          } else if (delta.type === 'thinking_delta') {
-            block.thinking =
-              ((block.thinking as string | undefined) || '') + delta.thinking
-          } else if (delta.type === 'signature_delta') {
-            block.signature = delta.signature
-          }
-          break
-        }
         case 'content_block_stop': {
           // Block accumulation is complete; assembly happens at message_stop.
           break
@@ -549,7 +498,7 @@ export async function* queryModelOpenAI(
       startTime: new Date(start),
       endTime: new Date(),
       completionStartTime: ttftMs > 0 ? new Date(start + ttftMs) : undefined,
-      tools: convertToolsToLangfuse(toolSchemas as unknown[]),
+      tools: convertToolsToLangfuse(toolSchemas),
       ...(enableThinking && { thinking: { type: 'enabled' } }),
     })
 

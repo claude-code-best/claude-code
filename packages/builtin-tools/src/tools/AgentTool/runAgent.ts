@@ -1,6 +1,6 @@
 import { feature } from 'bun:bundle'
-import type { UUID } from 'crypto'
-import { randomUUID } from 'crypto'
+import type { UUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import uniqBy from 'lodash-es/uniqBy.js'
 import { logForDebugging } from 'src/utils/debug.js'
 import { getProjectRoot, getSessionId } from 'src/bootstrap/state.js'
@@ -12,7 +12,7 @@ import {
 import type { QuerySource } from 'src/constants/querySource.js'
 import { getSystemContext, getUserContext } from 'src/context.js'
 import type { CanUseToolFn } from 'src/hooks/useCanUseTool.js'
-import { query } from 'src/query.js'
+import type { QueryEvent } from 'src/query/types.js'
 import { getFeatureValue_CACHED_MAY_BE_STALE } from 'src/services/analytics/growthbook.js'
 import { getDumpPromptsPath } from 'src/services/api/dumpPrompts.js'
 import { cleanupAgentTracking } from 'src/services/api/promptCacheBreakDetection.js'
@@ -33,11 +33,7 @@ import type {
   AssistantMessage,
   Message,
   ProgressMessage,
-  RequestStartEvent,
-  StreamEvent,
   SystemCompactBoundaryMessage,
-  TombstoneMessage,
-  ToolUseSummaryMessage,
   UserMessage,
 } from 'src/types/message.js'
 import { createAttachmentMessage } from 'src/utils/attachments.js'
@@ -226,19 +222,12 @@ async function initializeAgentMcpServers(
   }
 }
 
-type QueryMessage =
-  | StreamEvent
-  | RequestStartEvent
-  | Message
-  | ToolUseSummaryMessage
-  | TombstoneMessage
-
 /**
  * Type guard to check if a message from query() is a recordable Message type.
  * Matches the types we want to record: assistant, user, progress, or system compact_boundary.
  */
 function isRecordableMessage(
-  msg: QueryMessage,
+  msg: QueryEvent,
 ): msg is
   | AssistantMessage
   | UserMessage
@@ -773,7 +762,7 @@ export async function* runAgent({
   }
 
   try {
-    for await (const message of query({
+    for await (const message of agentToolUseContext.runQuery({
       messages: initialMessages,
       systemPrompt: agentSystemPrompt,
       userContext: resolvedUserContext,
@@ -788,28 +777,32 @@ export async function* runAgent({
       // so TTFT/OTPS update during subagent execution.
       if (
         message.type === 'stream_event' &&
-        (message as any).event.type === 'message_start' &&
-        (message as any).ttftMs != null
+        message.event !== null &&
+        typeof message.event === 'object' &&
+        'type' in message.event &&
+        message.event.type === 'message_start' &&
+        typeof message.ttftMs === 'number'
       ) {
-        toolUseContext.pushApiMetricsEntry?.((message as any).ttftMs)
+        toolUseContext.pushApiMetricsEntry?.(message.ttftMs)
         continue
       }
 
       // Yield attachment messages (e.g., structured_output) without recording them
       if (message.type === 'attachment') {
         // Handle max turns reached signal from query.ts
-        if ((message as any).attachment.type === 'max_turns_reached') {
+        const attachment = message.attachment
+        if (
+          attachment !== null &&
+          typeof attachment === 'object' &&
+          'type' in attachment &&
+          attachment.type === 'max_turns_reached'
+        ) {
+          const limit =
+            'maxTurns' in attachment
+              ? attachment.maxTurns
+              : (maxTurns ?? agentDefinition.maxTurns)
           logForDebugging(
-            `[Agent
-: $
-{
-  agentDefinition.agentType
-}
-] Reached max turns limit ($
-{
-  (message as any).attachment.maxTurns
-}
-)`,
+            `[Agent: ${agentDefinition.agentType}] Reached max turns limit (${limit})`,
           )
           break
         }

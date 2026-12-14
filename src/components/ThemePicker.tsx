@@ -1,5 +1,5 @@
 import { feature } from 'bun:bundle';
-import * as React from 'react';
+import type * as React from 'react';
 import { useExitOnCtrlCDWithKeybindings } from '../hooks/useExitOnCtrlCDWithKeybindings.js';
 import { useTerminalSize } from '../hooks/useTerminalSize.js';
 import { Box, Text, usePreviewTheme, useTheme, useThemeSetting } from '@anthropic/ink';

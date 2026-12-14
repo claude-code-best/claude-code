@@ -8,6 +8,7 @@
  * uses global input via CoreGraphics events.
  */
 
+import type { RunningApp, InstalledApp } from '@ant/computer-use-swift'
 import type { Platform } from './index.js'
 import type {
   InputPlatform,
@@ -113,8 +114,8 @@ const display: DisplayPlatform = {
 const apps: AppsPlatform = {
   listRunning(): WindowHandle[] {
     const swift = requireComputerUseSwift()
-    const running = swift.apps.listRunning()
-    return running.map((app: any) => ({
+    const running: RunningApp[] = swift.apps.listRunning()
+    return running.map(app => ({
       id: app.bundleId ?? '',
       pid: 0, // macOS listRunning doesn't expose PID through this API
       title: app.displayName ?? '',
@@ -123,8 +124,8 @@ const apps: AppsPlatform = {
 
   async listInstalled() {
     const swift = requireComputerUseSwift()
-    const installed = await swift.apps.listInstalled()
-    return installed.map((app: any) => ({
+    const installed: InstalledApp[] = await swift.apps.listInstalled()
+    return installed.map(app => ({
       id: app.bundleId ?? '',
       displayName: app.displayName ?? '',
       path: app.path ?? '',

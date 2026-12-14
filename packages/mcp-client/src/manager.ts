@@ -1,22 +1,15 @@
 // McpManager — imperative API for MCP protocol client
 // Factory function that creates a manager instance with event-based notifications
 
-import type { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import type { ListToolsResult } from '@modelcontextprotocol/sdk/types.js'
-import memoize from 'lodash-es/memoize.js'
-import { buildMcpToolName } from './strings.js'
 import type { CoreTool } from '@claude-code-best/agent-tools'
 import type {
   McpServerConfig,
   ScopedMcpServerConfig,
   MCPServerConnection,
   ConnectedMCPServer,
-  FailedMCPServer,
-  NeedsAuthMCPServer,
 } from './types.js'
 import type { McpClientDependencies } from './interfaces.js'
-import { McpConnectionError, McpAuthError, McpTimeoutError } from './errors.js'
-import { memoizeWithLRU } from './cache.js'
+import { McpConnectionError } from './errors.js'
 import { discoverTools } from './discovery.js'
 import { callMcpTool } from './execution.js'
 
@@ -24,21 +17,29 @@ import { callMcpTool } from './execution.js'
 // Event types
 // ============================================================================
 
-export type McpManagerEvents = {
-  connected: (name: string) => void
-  disconnected: (name: string, error?: Error) => void
-  toolsChanged: (serverName: string, tools: CoreTool[]) => void
-  error: (name: string, error: Error) => void
-  authRequired: (name: string) => void
+type EventArgs = {
+  connected: [name: string]
+  disconnected: [name: string, error?: Error]
+  toolsChanged: [serverName: string, tools: CoreTool[]]
+  error: [name: string, error: Error]
+  authRequired: [name: string]
 }
 
-type EventHandler = (...args: any[]) => void
+export type McpManagerEvents = {
+  [E in keyof EventArgs]: (...args: EventArgs[E]) => void
+}
+
+type Connect = (
+  name: string,
+  config: ScopedMcpServerConfig,
+) => Promise<MCPServerConnection>
 
 // ============================================================================
 // Manager interface
 // ============================================================================
 
 export interface McpManager {
+  setConnectFn(fn: Connect): void
   connect(name: string, config: McpServerConfig): Promise<MCPServerConnection>
   disconnect(name: string): Promise<void>
   disconnectAll(): Promise<void>
@@ -54,15 +55,8 @@ export interface McpManager {
     event: E,
     handler: McpManagerEvents[E],
   ): void
-  off(event: string, handler: EventHandler): void
+  off<E extends keyof EventArgs>(event: E, handler: McpManagerEvents[E]): void
 }
-
-// ============================================================================
-// Default timeout
-// ============================================================================
-
-const MCP_TIMEOUT_MS = 30_000
-const MCP_REQUEST_TIMEOUT_MS = 60_000
 
 // ============================================================================
 // Manager implementation
@@ -71,26 +65,24 @@ const MCP_REQUEST_TIMEOUT_MS = 60_000
 class McpManagerImpl implements McpManager {
   private connections = new Map<string, MCPServerConnection>()
   private toolsCache = new Map<string, CoreTool[]>()
-  private listeners = new Map<string, Set<EventHandler>>()
-  private deps: McpClientDependencies
-  private connectFn:
-    | ((
-        name: string,
-        config: ScopedMcpServerConfig,
-      ) => Promise<MCPServerConnection>)
-    | null = null
+  private readonly listeners: {
+    [E in keyof EventArgs]: Set<McpManagerEvents[E]>
+  } = {
+    connected: new Set(),
+    disconnected: new Set(),
+    toolsChanged: new Set(),
+    error: new Set(),
+    authRequired: new Set(),
+  }
+  private readonly deps: McpClientDependencies
+  private connectFn: Connect | null = null
 
   constructor(deps: McpClientDependencies) {
     this.deps = deps
   }
 
   /** Set the connect function — the host provides this with all transport logic */
-  setConnectFn(
-    fn: (
-      name: string,
-      config: ScopedMcpServerConfig,
-    ) => Promise<MCPServerConnection>,
-  ): void {
+  setConnectFn(fn: Connect): void {
     this.connectFn = fn
   }
 
@@ -192,20 +184,21 @@ class McpManagerImpl implements McpManager {
     event: E,
     handler: McpManagerEvents[E],
   ): void {
-    if (!this.listeners.has(event)) {
-      this.listeners.set(event, new Set())
-    }
-    this.listeners.get(event)!.add(handler)
+    this.listeners[event].add(handler)
   }
 
-  off(event: string, handler: EventHandler): void {
-    this.listeners.get(event)?.delete(handler)
+  off<E extends keyof EventArgs>(event: E, handler: McpManagerEvents[E]): void {
+    this.listeners[event].delete(handler)
   }
 
   // ── Private ──
 
-  private emit(event: string, ...args: unknown[]): void {
-    this.listeners.get(event)?.forEach(handler => {
+  private emit<E extends keyof EventArgs>(
+    event: E,
+    ...args: EventArgs[E]
+  ): void {
+    const listeners: Set<McpManagerEvents[E]> = this.listeners[event]
+    listeners.forEach(handler => {
       try {
         handler(...args)
       } catch (err) {

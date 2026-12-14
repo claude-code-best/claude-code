@@ -38,6 +38,12 @@ jobs:
       - name: Type check
         run: bun run typecheck
 
+      - name: Verify module boundaries
+        run: bun run check:architecture
+
+      - name: Build CLI for PTY and process tests
+        run: bun run build && bun run check:bundle
+
       - name: Test with Coverage
         run: |
           # Each test file runs in its own isolated global/module registry so

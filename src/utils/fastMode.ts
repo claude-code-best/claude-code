@@ -35,9 +35,8 @@ import {
 } from './settings/settings.js'
 import { createSignal } from './signal.js'
 
-export function isFastModeEnabled(): boolean {
-  return !isEnvTruthy(process.env.CLAUDE_CODE_DISABLE_FAST_MODE)
-}
+import { isFastModeEnabled } from './model/fastModeFlag.js'
+export { isFastModeEnabled }
 
 export function isFastModeAvailable(): boolean {
   if (!isFastModeEnabled()) {

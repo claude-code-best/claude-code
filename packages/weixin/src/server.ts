@@ -5,22 +5,20 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js'
+import { CDN_BASE_URL, DEFAULT_BASE_URL, loadAccount } from './accounts.js'
+import { getConfig, sendTyping } from './api.js'
+import { createChannelToolHandler } from './channelTools.js'
 import {
-  CDN_BASE_URL,
-  DEFAULT_BASE_URL,
-  loadAccount,
-  getConfig,
-  sendTyping,
   getContextToken,
   startPollLoop,
+  type ParsedMessage,
+} from './monitor.js'
+import {
   getActivePermissionChat,
   savePendingPermission,
-  sendMediaFile,
-  sendText,
-  TypingStatus,
-} from './index.js'
-import type { ParsedMessage } from './monitor.js'
-import type { ChannelPermissionRequestParams } from './permissions.js'
+  type ChannelPermissionRequestParams,
+} from './permissions.js'
+import { sendMediaFile, sendText } from './send.js'
 
 export interface WeixinServerDeps {
   enableConfigs(): void
@@ -102,134 +100,18 @@ export function createWeixinMcpServer(version: string): Server {
     ],
   }))
 
-  server.setRequestHandler(CallToolRequestSchema, async request => {
-    const { name, arguments: args } = request.params
-    const account = loadAccount()
-    if (!account) {
-      return {
-        content: [
-          {
-            type: 'text',
-            text: 'WeChat not connected. Run `ccb weixin login` first.',
-          },
-        ],
-        isError: true,
-      }
-    }
-
-    const baseUrl = account.baseUrl || DEFAULT_BASE_URL
-    const cdnBaseUrl = CDN_BASE_URL
-
-    switch (name) {
-      case 'reply': {
-        const chatId = typeof args?.chat_id === 'string' ? args.chat_id : ''
-        const text = typeof args?.text === 'string' ? args.text : ''
-        const files = Array.isArray(args?.files)
-          ? args.files.filter(
-              (value): value is string => typeof value === 'string',
-            )
-          : undefined
-
-        if (!chatId || !text) {
-          return {
-            content: [
-              { type: 'text', text: 'Missing chat_id or text parameter.' },
-            ],
-            isError: true,
-          }
-        }
-
-        const contextToken = getContextToken(chatId) || ''
-
-        try {
-          if (files && files.length > 0) {
-            for (const [index, filePath] of files.entries()) {
-              if (!existsSync(filePath)) {
-                return {
-                  content: [
-                    { type: 'text', text: `File not found: ${filePath}` },
-                  ],
-                  isError: true,
-                }
-              }
-              await sendMediaFile({
-                filePath,
-                to: chatId,
-                text: index === 0 ? text : '',
-                baseUrl,
-                token: account.token,
-                contextToken,
-                cdnBaseUrl,
-              })
-            }
-
-            return {
-              content: [
-                { type: 'text', text: 'Message sent with attachments.' },
-              ],
-            }
-          }
-
-          await sendText({
-            to: chatId,
-            text,
-            baseUrl,
-            token: account.token,
-            contextToken,
-          })
-          return { content: [{ type: 'text', text: 'Message sent.' }] }
-        } catch (error) {
-          return {
-            content: [{ type: 'text', text: `Failed to send: ${error}` }],
-            isError: true,
-          }
-        }
-      }
-
-      case 'send_typing': {
-        const chatId = typeof args?.chat_id === 'string' ? args.chat_id : ''
-        if (!chatId) {
-          return {
-            content: [{ type: 'text', text: 'Missing chat_id parameter.' }],
-            isError: true,
-          }
-        }
-
-        try {
-          const contextToken = getContextToken(chatId)
-          const config = await getConfig(
-            baseUrl,
-            account.token,
-            chatId,
-            contextToken,
-          )
-          if (config.typing_ticket) {
-            await sendTyping(baseUrl, account.token, {
-              ilink_user_id: chatId,
-              typing_ticket: config.typing_ticket,
-              status: TypingStatus.TYPING,
-            })
-          }
-          return {
-            content: [{ type: 'text', text: 'Typing indicator sent.' }],
-          }
-        } catch (error) {
-          return {
-            content: [
-              { type: 'text', text: `Failed to send typing: ${error}` },
-            ],
-            isError: true,
-          }
-        }
-      }
-
-      default:
-        return {
-          content: [{ type: 'text', text: `Unknown tool: ${name}` }],
-          isError: true,
-        }
-    }
+  const handleChannelTool = createChannelToolHandler({
+    loadAccount,
+    getContextToken,
+    getConfig,
+    sendTyping,
+    sendMediaFile,
+    sendText,
+    fileExists: existsSync,
   })
+  server.setRequestHandler(CallToolRequestSchema, request =>
+    handleChannelTool(request.params),
+  )
 
   return server
 }

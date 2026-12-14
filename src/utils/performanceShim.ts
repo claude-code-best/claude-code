@@ -143,10 +143,9 @@ const shim = {
     return original.timeOrigin
   },
   get onresourcetimingbufferfull() {
-    return (original as unknown as typeof performance)
-      .onresourcetimingbufferfull
+    return original.onresourcetimingbufferfull
   },
-  set onresourcetimingbufferfull(_v: any) {
+  set onresourcetimingbufferfull(_v: typeof performance.onresourcetimingbufferfull) {
     // no-op — prevent accumulation
   },
   toJSON() {

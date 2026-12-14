@@ -1,6 +1,6 @@
 import chalk from 'chalk';
 import figures from 'figures';
-import * as React from 'react';
+import type * as React from 'react';
 import { useCallback, useMemo, useState } from 'react';
 import { useSetAppState } from 'src/state/AppState.js';
 import { type KeyboardEvent, Box, Text } from '@anthropic/ink';

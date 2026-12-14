@@ -1,6 +1,6 @@
-import { createHash, type UUID } from 'crypto'
+import { createHash, type UUID } from 'node:crypto'
 import { diffLines } from 'diff'
-import type { Stats } from 'fs'
+import type { Stats } from 'node:fs'
 import {
   chmod,
   copyFile,
@@ -9,8 +9,8 @@ import {
   readFile,
   stat,
   unlink,
-} from 'fs/promises'
-import { dirname, isAbsolute, join, relative } from 'path'
+} from 'node:fs/promises'
+import { dirname, isAbsolute, join, relative } from 'node:path'
 import {
   getIsNonInteractiveSession,
   getOriginalCwd,
@@ -19,7 +19,7 @@ import {
 import { logEvent } from 'src/services/analytics/index.js'
 import { notifyVscodeFileUpdated } from 'src/services/mcp/vscodeSdkMcp.js'
 import type { LogOption } from 'src/types/logs.js'
-import { inspect } from 'util'
+import { inspect } from 'node:util'
 import { getGlobalConfig } from './config.js'
 import { logForDebugging } from './debug.js'
 import { getClaudeConfigHomeDir, isEnvTruthy } from './envUtils.js'

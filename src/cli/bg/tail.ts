@@ -6,8 +6,8 @@ import {
   watchFile,
   unwatchFile,
   createReadStream,
-} from 'fs'
-import { createInterface } from 'readline'
+} from 'node:fs'
+import { createInterface } from 'node:readline'
 
 /**
  * Cross-platform real-time log output. Ctrl+C exits tail without killing

@@ -1,5 +1,5 @@
 import figures from 'figures';
-import * as React from 'react';
+import type * as React from 'react';
 import { useContext } from 'react';
 import { useQueuedMessage } from '../../context/QueuedMessageContext.js';
 import { Box, Text } from '@anthropic/ink';

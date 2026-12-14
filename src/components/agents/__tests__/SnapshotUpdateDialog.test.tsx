@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import * as React from 'react';
+import type * as React from 'react';
 import { launchSnapshotUpdateDialog } from '../../../dialogLaunchers.js';
 import { buildMergePrompt, SnapshotUpdateDialog } from '../SnapshotUpdateDialog.js';
 import { Select } from '../../CustomSelect/index.js';

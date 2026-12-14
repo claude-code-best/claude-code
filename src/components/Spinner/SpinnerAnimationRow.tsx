@@ -1,5 +1,5 @@
 import figures from 'figures';
-import * as React from 'react';
+import type * as React from 'react';
 import { useMemo, useRef } from 'react';
 import { Box, Text, useAnimationFrame, stringWidth, Byline, ProgressBar } from '@anthropic/ink';
 import { toInkColor } from '../../utils/ink.js';

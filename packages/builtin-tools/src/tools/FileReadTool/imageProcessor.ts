@@ -1,4 +1,4 @@
-import type { Buffer } from 'buffer'
+import type { Buffer } from 'node:buffer'
 import { isInBundledMode } from 'src/utils/bundledMode.js'
 
 export type SharpInstance = {

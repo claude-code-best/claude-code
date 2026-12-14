@@ -1,4 +1,4 @@
-import { readdir } from 'fs/promises'
+import { readdir } from 'node:fs/promises'
 import { queryDaemonStatus } from '../daemon/state.js'
 import { listLiveSessions } from '../cli/bg.js'
 import {

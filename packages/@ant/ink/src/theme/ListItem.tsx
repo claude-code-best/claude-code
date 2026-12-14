@@ -1,8 +1,9 @@
 import figures from 'figures';
 import type { ReactNode } from 'react';
-import React from 'react';
+import type React from 'react';
 import { useDeclaredCursor } from '../hooks/use-declared-cursor.js';
-import { Box, Text } from '../index.js';
+import Box from './ThemedBox.js';
+import Text from './ThemedText.js';
 
 type ListItemProps = {
   /**

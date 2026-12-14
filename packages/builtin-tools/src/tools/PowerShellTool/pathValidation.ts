@@ -6,8 +6,8 @@
  * Follows the same patterns as BashTool/pathValidation.ts.
  */
 
-import { homedir } from 'os'
-import { isAbsolute, resolve } from 'path'
+import { homedir } from 'node:os'
+import { isAbsolute, resolve } from 'node:path'
 import type { ToolPermissionContext } from 'src/Tool.js'
 import type { PermissionRule } from 'src/types/permissions.js'
 import { getCwd } from 'src/utils/cwd.js'

@@ -1,4 +1,4 @@
-import { homedir } from 'os'
+import { homedir } from 'node:os'
 import {
   dirname,
   isAbsolute,
@@ -7,7 +7,7 @@ import {
   posix,
   relative,
   resolve,
-} from 'path'
+} from 'node:path'
 import { getCwd } from './cwd.js'
 import { getFsImplementation } from './fsOperations.js'
 import { getPlatform } from './platform.js'

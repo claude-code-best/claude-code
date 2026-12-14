@@ -3,9 +3,9 @@ import {
   type SpawnSyncOptions,
   spawn,
   spawnSync,
-} from 'child_process'
+} from 'node:child_process'
 import memoize from 'lodash-es/memoize.js'
-import { basename } from 'path'
+import { basename } from 'node:path'
 import { instances } from '@anthropic/ink'
 import { logForDebugging } from './debug.js'
 import { whichSync } from './which.js'

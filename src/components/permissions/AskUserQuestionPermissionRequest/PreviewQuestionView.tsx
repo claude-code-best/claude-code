@@ -1,5 +1,6 @@
 import figures from 'figures';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import type React from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTerminalSize } from '../../../hooks/useTerminalSize.js';
 import { type KeyboardEvent, Box, Text } from '@anthropic/ink';
 import { useKeybinding, useKeybindings } from '../../../keybindings/useKeybinding.js';

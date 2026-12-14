@@ -1,4 +1,4 @@
-import { dirname, sep } from 'path'
+import { dirname, sep } from 'node:path'
 import { logEvent } from 'src/services/analytics/index.js'
 import { z } from 'zod/v4'
 import { getFeatureValue_CACHED_MAY_BE_STALE } from 'src/services/analytics/growthbook.js'

@@ -8,20 +8,13 @@
 import { feature } from 'bun:bundle'
 import { useCallback } from 'react'
 
-type StoreApi = { getState: () => any }
-type SetAppState = (updater: (prev: any) => any) => void
-type AddNotification = (opts: {
-  key: string
-  text: string
-  color: string
-  priority: string
-  timeoutMs: number
-}) => void
+import type { AppStateStore } from '../state/AppStateStore.js'
+import type { Notification } from '../context/notifications.js'
 
 type Deps = {
-  store: StoreApi
-  setAppState: SetAppState
-  addNotification: AddNotification
+  store: Pick<AppStateStore, 'getState'>
+  setAppState: AppStateStore['setState']
+  addNotification: (notification: Notification) => void
 }
 
 /**
@@ -51,12 +44,7 @@ export function usePipeRouter({ store, setAppState, addNotification }: Deps): {
 
       const targets = getConnectedSlaveTargets(selectedPipes)
       const pipeIpcForDisplay = getPipeIpc(store.getState())
-      const discovered: Array<{
-        pipeName: string
-        role: string
-        ip: string
-        hostname: string
-      }> = pipeIpcForDisplay.discoveredPipes ?? []
+      const discovered = pipeIpcForDisplay.discoveredPipes ?? []
 
       const sentTargetNames: string[] = []
       const sentTargetLabels: string[] = []
@@ -67,7 +55,7 @@ export function usePipeRouter({ store, setAppState, addNotification }: Deps): {
           client.send({ type: 'prompt', data: input.trim() })
           sentTargetNames.push(name)
           // Build display label: [role] hostname/ip for LAN, [role] for local
-          const info = discovered.find((d: any) => d.pipeName === name)
+          const info = discovered.find(d => d.pipeName === name)
           if (info) {
             const isLan = info.ip && info.ip !== pipeIpcForDisplay.localIp
             sentTargetLabels.push(
@@ -86,7 +74,7 @@ export function usePipeRouter({ store, setAppState, addNotification }: Deps): {
       if (sentTargetNames.length > 0) {
         const promptText = input.trim()
         const promptTimestamp = new Date().toISOString()
-        setAppState((prev: any) => {
+        setAppState(prev => {
           const pipeIpc = getPipeIpc(prev)
           const nextSlaves = { ...pipeIpc.slaves }
           for (const name of sentTargetNames) {

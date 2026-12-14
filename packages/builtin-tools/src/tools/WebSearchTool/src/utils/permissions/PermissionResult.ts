@@ -1,2 +1,1 @@
-// Auto-generated type stub — replace with real implementation
-export type PermissionResult = any
+export type { PermissionResult } from 'src/utils/permissions/PermissionResult.js'

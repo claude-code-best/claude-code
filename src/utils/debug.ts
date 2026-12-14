@@ -1,6 +1,6 @@
-import { appendFile, mkdir, symlink, unlink } from 'fs/promises'
+import { appendFile, mkdir, symlink, unlink } from 'node:fs/promises'
 import memoize from 'lodash-es/memoize.js'
-import { dirname, join, resolve } from 'path'
+import { dirname, join, resolve } from 'node:path'
 import { getSessionId } from 'src/bootstrap/state.js'
 
 import { type BufferedWriter, createBufferedWriter } from './bufferedWriter.js'
@@ -14,6 +14,7 @@ import { getClaudeConfigHomeDir, isEnvTruthy } from './envUtils.js'
 import { getFsImplementation } from './fsOperations.js'
 import { writeToStderr } from './process.js'
 import { jsonStringify } from './slowOperations.js'
+import { attachDebugWriter } from './slowOperationReporter.js'
 
 export type DebugLogLevel = 'verbose' | 'debug' | 'info' | 'warn' | 'error'
 
@@ -237,6 +238,9 @@ export function logForDebugging(
 
   getDebugWriter().write(output)
 }
+
+// The timing layer never imports the debug logger or its filesystem adapter.
+attachDebugWriter(logForDebugging)
 
 export function getDebugLogPath(): string {
   return (

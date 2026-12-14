@@ -31,7 +31,10 @@
         "./packages/workflow-engine/src/index.ts"
       ]
     },
-    "allowImportingTsExtensions": true
+    "allowImportingTsExtensions": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "isolatedModules": true
   },
   "include": [
     "src/**/*.ts",
@@ -40,7 +43,10 @@
     "packages/**/*.tsx",
     "scripts/**/*.ts",
     "build.ts",
-    "vite.config.ts"
+    "vite.config.ts",
+    "tests/integration/**/*.ts",
+    "tests/mocks/**/*.ts",
+    "vendor/**/*.ts"
   ],
   "exclude": ["node_modules", "packages/remote-control-server/web"]
 }

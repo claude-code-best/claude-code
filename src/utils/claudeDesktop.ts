@@ -1,6 +1,6 @@
-import { readdir, readFile, stat } from 'fs/promises'
-import { homedir } from 'os'
-import { join } from 'path'
+import { readdir, readFile, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import {
   type McpServerConfig,
   McpStdioServerConfigSchema,

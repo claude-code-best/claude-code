@@ -99,9 +99,20 @@ function computeSearchText(msg: RenderableMessage): string {
         raw =
           typeof p === 'string'
             ? p
-            : (p as any[])
-                .flatMap(b => (b.type === 'text' ? [b.text] : []))
-                .join('\n')
+            : Array.isArray(p)
+              ? p
+                  .flatMap((block: unknown) =>
+                    block &&
+                    typeof block === 'object' &&
+                    'type' in block &&
+                    block.type === 'text' &&
+                    'text' in block &&
+                    typeof block.text === 'string'
+                      ? [block.text]
+                      : [],
+                  )
+                  .join('\n')
+              : ''
       }
       break
     }

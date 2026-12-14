@@ -8,8 +8,8 @@
  * but can be overridden via --messaging-socket-path.
  */
 
-import { createHash, randomBytes, timingSafeEqual } from 'crypto'
-import { createServer, type Server, type Socket } from 'net'
+import { createHash, randomBytes } from 'node:crypto'
+import { createServer, type Server } from 'node:net'
 import {
   chmod,
   lstat,
@@ -18,50 +18,33 @@ import {
   readFile,
   rename,
   unlink,
-} from 'fs/promises'
-import { dirname, join } from 'path'
-import { tmpdir } from 'os'
+} from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { tmpdir } from 'node:os'
 import { registerCleanup } from './cleanupRegistry.js'
 import { logForDebugging } from './debug.js'
 import { errorMessage } from './errors.js'
 import { getClaudeConfigHomeDir } from './envUtils.js'
-import { attachNdjsonFramer } from './ndjsonFramer.js'
 import { attachUdsResponseReader } from './udsResponseReader.js'
-import { logError } from './log.js'
 import { jsonParse, jsonStringify } from './slowOperations.js'
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+import {
+  createUdsReceiver,
+  MAX_UDS_FRAME_BYTES,
+  type UdsMessage,
+} from './udsReceiver.js'
 
-export type UdsMessageType =
-  | 'text'
-  | 'notification'
-  | 'query'
-  | 'response'
-  | 'error'
-  | 'ping'
-  | 'pong'
-
-export type UdsMessage = {
-  /** Discriminator */
-  type: UdsMessageType
-  /** Payload text / JSON content */
-  data?: string
-  /** Sender socket path (so the receiver can reply) */
-  from?: string
-  /** ISO timestamp */
-  ts?: string
-  /** Optional metadata */
-  meta?: Record<string, unknown>
-}
-
-export type UdsInboxEntry = {
-  id: string
-  message: UdsMessage
-  receivedAt: number
-  status: 'pending' | 'processed'
-}
+export {
+  MAX_UDS_CLIENTS,
+  MAX_UDS_FRAME_BYTES,
+  MAX_UDS_INBOX_BYTES,
+  MAX_UDS_INBOX_ENTRIES,
+  UDS_AUTH_TIMEOUT_MS,
+  UDS_IDLE_TIMEOUT_MS,
+  type UdsInboxEntry,
+  type UdsMessage,
+  type UdsMessageType,
+} from './udsReceiver.js'
 
 // ---------------------------------------------------------------------------
 // Module state
@@ -69,21 +52,15 @@ export type UdsInboxEntry = {
 
 let server: Server | null = null
 let socketPath: string | null = null
-let onEnqueueCb: (() => void) | null = null
-const clients = new Set<Socket>()
-const inbox: UdsInboxEntry[] = []
-let nextId = 1
 let defaultSocketPath: string | null = null
 let authToken: string | null = null
 let capabilityFilePath: string | null = null
-let inboxBytes = 0
 
-export const MAX_UDS_INBOX_ENTRIES = 1_000
-export const MAX_UDS_FRAME_BYTES = 64 * 1024
-export const MAX_UDS_INBOX_BYTES = 2 * 1024 * 1024
-export const MAX_UDS_CLIENTS = 128
-export const UDS_AUTH_TIMEOUT_MS = 2_000
-export const UDS_IDLE_TIMEOUT_MS = 30_000
+const receiver = createUdsReceiver({
+  getAuthToken: () => authToken,
+  getSocketPath: () => socketPath,
+})
+export const { drainInbox, setOnEnqueue } = receiver
 
 /** macOS/BSD AF_UNIX `sun_path` limit (bytes, excluding NUL). */
 export const MAX_UNIX_SOCKET_PATH_LENGTH = 104
@@ -281,95 +258,11 @@ export async function readUdsCapabilityToken(
   return undefined
 }
 
-// ---------------------------------------------------------------------------
-// Inbox
-// ---------------------------------------------------------------------------
-
-/**
- * Register a callback invoked whenever a message is enqueued into the inbox.
- * Used by the print/SDK query loop to kick off processing.
- */
-export function setOnEnqueue(cb: (() => void) | null): void {
-  onEnqueueCb = cb
-}
-
-/**
- * Drain all pending inbox messages and release retained history.
- */
-export function drainInbox(): UdsInboxEntry[] {
-  const pending = inbox.splice(0, inbox.length)
-  inboxBytes = 0
-  for (const entry of pending) {
-    entry.status = 'processed'
-  }
-  return pending
-}
-
-function getMessageBytes(message: UdsMessage): number {
-  return Buffer.byteLength(jsonStringify(message), 'utf8')
-}
-
-function enqueueInboxEntry(entry: UdsInboxEntry): boolean {
-  const entryBytes = getMessageBytes(entry.message)
-  if (
-    entryBytes > MAX_UDS_FRAME_BYTES ||
-    inbox.length >= MAX_UDS_INBOX_ENTRIES ||
-    inboxBytes + entryBytes > MAX_UDS_INBOX_BYTES
-  ) {
-    logError(
-      new Error(
-        `[udsMessaging] inbox full (${inbox.length}/${MAX_UDS_INBOX_ENTRIES}, ${inboxBytes}/${MAX_UDS_INBOX_BYTES} bytes); dropping message type=${entry.message.type}`,
-      ),
-    )
-    return false
-  }
-  inbox.push(entry)
-  inboxBytes += entryBytes
-  return true
-}
-
 function ensureAuthToken(): string {
   if (!authToken) {
     authToken = randomBytes(32).toString('hex')
   }
   return authToken
-}
-
-function getMessageAuthToken(message: UdsMessage): string | undefined {
-  const token = message.meta?.authToken
-  return typeof token === 'string' ? token : undefined
-}
-
-function isAuthorizedMessage(message: UdsMessage): boolean {
-  const provided = getMessageAuthToken(message)
-  if (!provided || !authToken) return false
-  const providedBuffer = Buffer.from(provided, 'utf8')
-  const expectedBuffer = Buffer.from(authToken, 'utf8')
-  if (providedBuffer.length !== expectedBuffer.length) return false
-  return timingSafeEqual(providedBuffer, expectedBuffer)
-}
-
-function writeSocketMessage(socket: Socket, message: UdsMessage): void {
-  if (socket.destroyed) return
-  socket.write(jsonStringify(message) + '\n')
-}
-
-function writeSocketMessageAndDestroy(
-  socket: Socket,
-  message: UdsMessage,
-): void {
-  if (socket.destroyed) return
-  socket.write(jsonStringify(message) + '\n', () => {
-    if (!socket.destroyed) socket.destroy()
-  })
-}
-
-function writeSocketErrorAndDestroy(socket: Socket, data: string): void {
-  writeSocketMessageAndDestroy(socket, {
-    type: 'error',
-    data,
-    ts: new Date().toISOString(),
-  })
 }
 
 function unrefTimer(timer: ReturnType<typeof setTimeout>): void {
@@ -391,14 +284,6 @@ async function removeSocketPath(path: string): Promise<void> {
     await unlink(path)
   } catch {
     // Already gone.
-  }
-}
-
-function stripAuthToken(message: UdsMessage): UdsMessage {
-  const { authToken: _authToken, ...metaWithoutAuth } = message.meta ?? {}
-  return {
-    ...message,
-    meta: Object.keys(metaWithoutAuth).length > 0 ? metaWithoutAuth : undefined,
   }
 }
 
@@ -452,113 +337,7 @@ export async function startUdsMessaging(
   let exportedSocketEnv = false
   try {
     await new Promise<void>((resolve, reject) => {
-      const srv = createServer(socket => {
-        if (clients.size >= MAX_UDS_CLIENTS) {
-          logForDebugging(
-            `[udsMessaging] rejected client: ${clients.size}/${MAX_UDS_CLIENTS} clients already connected`,
-          )
-          socket.destroy()
-          return
-        }
-        clients.add(socket)
-        logForDebugging(
-          `[udsMessaging] client connected (total: ${clients.size})`,
-        )
-        let authenticated = false
-        let closing = false
-        const closeWithError = (data: string): void => {
-          if (closing || socket.destroyed) return
-          closing = true
-          socket.pause()
-          writeSocketErrorAndDestroy(socket, data)
-        }
-        const authTimer = setTimeout(() => {
-          if (authenticated || socket.destroyed) return
-          logForDebugging('[udsMessaging] closing unauthenticated idle client')
-          closeWithError('authentication timeout')
-        }, UDS_AUTH_TIMEOUT_MS)
-        unrefTimer(authTimer)
-        socket.setTimeout(UDS_IDLE_TIMEOUT_MS, () => {
-          logForDebugging('[udsMessaging] closing idle client')
-          closeWithError('idle timeout')
-        })
-
-        attachNdjsonFramer<UdsMessage>(
-          socket,
-          msg => {
-            if (!isAuthorizedMessage(msg)) {
-              logForDebugging(
-                `[udsMessaging] rejected unauthenticated message type=${msg.type}`,
-              )
-              closeWithError('unauthorized')
-              return
-            }
-            if (!authenticated) {
-              authenticated = true
-              clearTimeout(authTimer)
-            }
-
-            // Handle ping with automatic pong
-            if (msg.type === 'ping') {
-              writeSocketMessage(socket, {
-                type: 'pong',
-                from: socketPath ?? undefined,
-                ts: new Date().toISOString(),
-              })
-              return
-            }
-
-            // Enqueue into inbox
-            const sanitizedMessage = stripAuthToken(msg)
-            const entry: UdsInboxEntry = {
-              id: `uds-${nextId++}`,
-              message: sanitizedMessage,
-              receivedAt: Date.now(),
-              status: 'pending',
-            }
-            if (!enqueueInboxEntry(entry)) {
-              closeWithError('inbox full')
-              return
-            }
-            logForDebugging(
-              `[udsMessaging] enqueued message type=${msg.type} from=${msg.from ?? 'unknown'}`,
-            )
-            writeSocketMessage(socket, {
-              type: 'response',
-              data: 'ok',
-              ts: new Date().toISOString(),
-              meta: { id: entry.id },
-            })
-            onEnqueueCb?.()
-          },
-          text => jsonParse(text) as UdsMessage,
-          {
-            maxFrameBytes: MAX_UDS_FRAME_BYTES,
-            onFrameError: error => {
-              logForDebugging(`[udsMessaging] ${error.message}`)
-              closeWithError(error.message)
-            },
-            onInvalidFrame: error => {
-              logForDebugging(
-                `[udsMessaging] invalid client frame: ${errorMessage(error)}`,
-              )
-              closeWithError('invalid frame')
-            },
-            destroyOnFrameError: false,
-          },
-        )
-
-        socket.on('close', () => {
-          clearTimeout(authTimer)
-          clients.delete(socket)
-        })
-
-        socket.on('error', err => {
-          clearTimeout(authTimer)
-          clients.delete(socket)
-          logForDebugging(`[udsMessaging] client error: ${errorMessage(err)}`)
-        })
-      })
+      const srv = createServer(receiver.accept)
 
       const rejectBeforeListen = (error: Error): void => {
         reject(error)
@@ -669,19 +448,13 @@ export async function stopUdsMessaging(): Promise<void> {
   defaultSocketPath = null
   if (!server) return
 
-  // Close all connected clients
-  for (const socket of clients) {
-    socket.destroy()
-  }
-  clients.clear()
+  receiver.closeClients()
 
   await new Promise<void>(resolve => {
     server!.close(() => resolve())
   })
   server = null
-  inbox.length = 0
-  inboxBytes = 0
-  onEnqueueCb = null
+  receiver.clearInbox()
 
   // Remove socket file (skip on Windows — pipe paths aren't files)
   if (socketPath) {
@@ -712,7 +485,7 @@ export async function sendUdsMessage(
   message: UdsMessage,
   opts: { authToken?: string } = {},
 ): Promise<void> {
-  const { createConnection } = await import('net')
+  const { createConnection } = await import('node:net')
   const token = opts.authToken ?? authToken
   if (!token) {
     throw new Error('Cannot send UDS message without auth token')

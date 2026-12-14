@@ -1,4 +1,4 @@
-import * as React from 'react';
+import type * as React from 'react';
 import { MessageResponse } from '../../components/MessageResponse.js';
 import { Text } from '@anthropic/ink';
 import { truncateToWidth } from '../format.js';

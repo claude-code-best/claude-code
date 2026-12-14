@@ -1,7 +1,7 @@
 // Core message types for the model provider package.
 // Moved from src/types/message.ts to decouple the API layer from the main project.
 
-import type { UUID } from 'crypto'
+import type { UUID } from 'node:crypto'
 import type {
   ContentBlockParam,
   ContentBlock,
@@ -93,7 +93,11 @@ export type SystemCompactBoundaryMessage = Message & {
 }
 export type TombstoneMessage = Message
 export type ToolUseSummaryMessage = Message
-export type MessageOrigin = string
+export type MessageOrigin =
+  | string
+  | { kind: 'human' | 'task-notification' | 'coordinator' }
+  | { kind: 'channel'; server: string }
+  | { kind: 'autonomy'; trigger: string; runId: string; sourceId?: string }
 export type CompactMetadata = Record<string, unknown>
 export type SystemAPIErrorMessage = Message & { type: 'system' }
 export type SystemFileSnapshotMessage = Message & { type: 'system' }

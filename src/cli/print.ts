@@ -1,7 +1,7 @@
 // biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
 import { feature } from 'bun:bundle'
-import { readFile, stat } from 'fs/promises'
-import { dirname } from 'path'
+import { readFile, stat } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import {
   downloadUserSettings,
   redownloadUserSettings,
@@ -71,6 +71,7 @@ import {
   type TurnInterruptionState,
 } from 'src/utils/conversationRecovery.js'
 import type {
+  ConnectedMCPServer,
   MCPServerConnection,
   McpSdkServerConfig,
   ScopedMcpServerConfig,
@@ -89,6 +90,7 @@ import { parsePluginIdentifier } from 'src/utils/plugins/pluginIdentifier.js'
 import { validateUuid } from 'src/utils/uuid.js'
 import { fromArray } from 'src/utils/generators.js'
 import { ask } from 'src/QueryEngine.js'
+import { query } from 'src/query.js'
 import type { PermissionPromptTool } from 'src/utils/queryHelpers.js'
 import {
   createFileStateCacheWithSizeLimit,
@@ -128,7 +130,7 @@ import type {
 } from 'src/entrypoints/sdk/controlTypes.js'
 import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk'
 import type { PermissionMode as InternalPermissionMode } from 'src/types/permissions.js'
-import { cwd } from 'process'
+import { cwd } from 'node:process'
 import { getCwd } from 'src/utils/cwd.js'
 import omit from 'lodash-es/omit.js'
 import reject from 'lodash-es/reject.js'
@@ -294,8 +296,8 @@ import {
   type ChannelEntry,
 } from 'src/bootstrap/state.js'
 import { runWithWorkload, WORKLOAD_CRON } from 'src/utils/workloadContext.js'
-import type { UUID } from 'crypto'
-import { randomUUID } from 'crypto'
+import type { UUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import type { ContentBlockParam } from '@anthropic-ai/sdk/resources/messages.mjs'
 import type { AppState } from 'src/state/AppStateStore.js'
 import {
@@ -4061,6 +4063,7 @@ function runHeadlessStreaming(
                     },
                   }
                 : await buildSideQuestionFallbackParams({
+                    runQuery: query,
                     tools: buildAllTools(getAppState()),
                     commands: currentCommands,
                     mcpClients: [
@@ -4956,41 +4959,10 @@ function handleChannelEnable(
     return respondError(gate.reason)
   }
 
-  const pluginId =
-    `${entry.name}@${entry.marketplace}` as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS
+  const pluginId = channelPluginId(entry)
   logMCPDebug(serverName, 'Channel notifications registered')
   logEvent('tengu_mcp_channel_enable', { plugin: pluginId })
-
-  // Identical enqueue shape to the interactive register block in
-  // useManageMCPConnections. drainCommandQueue processes it between turns —
-  // channel messages queue at priority 'next' and are seen by the model on
-  // the turn after they arrive.
-  connection.client.setNotificationHandler(
-    ChannelMessageNotificationSchema() as any,
-    async notification => {
-      const { content, meta } = notification.params
-      logMCPDebug(
-        serverName,
-        `notifications/claude/channel: ${content.slice(0, 80)}`,
-      )
-      logEvent('tengu_mcp_channel_message', {
-        content_length: content.length,
-        meta_key_count: Object.keys(meta ?? {}).length,
-        entry_kind:
-          'plugin' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-        is_dev: false,
-        plugin: pluginId,
-      })
-      enqueue({
-        mode: 'prompt',
-        value: wrapChannelMessage(serverName, content, meta),
-        priority: 'next',
-        isMeta: true,
-        origin: { kind: 'channel', server: serverName } as unknown as string,
-        skipSlashCommands: true,
-      })
-    },
-  )
+  registerChannelMessages(connection, entry)
 
   output.enqueue({
     type: 'control_response',
@@ -5032,17 +5004,27 @@ function reregisterChannelHandlerAfterReconnect(
   if (gate.action !== 'register') return
 
   const entry = findChannelEntry(connection.name, getAllowedChannels())
-  const pluginId =
-    entry?.kind === 'plugin'
-      ? (`${entry.name}@${entry.marketplace}` as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS)
-      : undefined
-
   logMCPDebug(
     connection.name,
     'Channel notifications re-registered after reconnect',
   )
+  registerChannelMessages(connection, entry)
+}
+
+function channelPluginId(entry: ChannelEntry | undefined) {
+  return entry?.kind === 'plugin'
+    ? (`${entry.name}@${entry.marketplace}` as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS)
+    : undefined
+}
+
+/** The original and replacement MCP clients must enqueue identical turns. */
+function registerChannelMessages(
+  connection: ConnectedMCPServer,
+  entry: ChannelEntry | undefined,
+): void {
+  const pluginId = channelPluginId(entry)
   connection.client.setNotificationHandler(
-    ChannelMessageNotificationSchema() as any,
+    ChannelMessageNotificationSchema(),
     async notification => {
       const { content, meta } = notification.params
       logMCPDebug(
@@ -5065,7 +5047,7 @@ function reregisterChannelHandlerAfterReconnect(
         origin: {
           kind: 'channel',
           server: connection.name,
-        } as unknown as string,
+        },
         skipSlashCommands: true,
       })
     },

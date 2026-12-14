@@ -1,6 +1,6 @@
 import type { BetaRawMessageStreamEvent } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
 import type { ChatCompletionChunk } from 'openai/resources/chat/completions/completions.mjs'
-import { randomUUID } from 'crypto'
+import { randomUUID } from 'node:crypto'
 import { normalizeOpenAIUsage } from './openaiUsage.js'
 
 /**
@@ -135,8 +135,9 @@ export async function* adaptOpenAIStreamToAnthropic(
     // returns reasoning_content: "" when the model answers directly. The
     // empty thinking block must round-trip back to the API in subsequent
     // requests, otherwise DeepSeek rejects with 400.
-    const reasoningContent = (delta as any).reasoning_content
-    if (reasoningContent != null) {
+    const reasoningContent =
+      'reasoning_content' in delta ? delta.reasoning_content : undefined
+    if (typeof reasoningContent === 'string') {
       if (!thinkingBlockOpen) {
         currentContentIndex++
         thinkingBlockOpen = true

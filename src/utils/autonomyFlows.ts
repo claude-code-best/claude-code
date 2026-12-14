@@ -1,6 +1,6 @@
-import { randomUUID } from 'crypto'
-import { mkdir, writeFile } from 'fs/promises'
-import { dirname, join, resolve } from 'path'
+import { randomUUID } from 'node:crypto'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { dirname, join, resolve } from 'node:path'
 import { getProjectRoot } from '../bootstrap/state.js'
 import { AUTONOMY_DIR, type AutonomyTriggerKind } from './autonomyAuthority.js'
 import {

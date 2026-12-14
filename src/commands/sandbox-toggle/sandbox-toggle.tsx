@@ -1,5 +1,5 @@
-import { relative } from 'path';
-import React from 'react';
+import { relative } from 'node:path';
+import type React from 'react';
 import { getCwdState } from '../../bootstrap/state.js';
 import { SandboxSettings } from '../../components/sandbox/SandboxSettings.js';
 import { color } from '@anthropic/ink';

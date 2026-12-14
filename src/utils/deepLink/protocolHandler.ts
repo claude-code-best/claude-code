@@ -12,7 +12,7 @@
  */
 
 import { parseDeepLink } from './parseDeepLink.js'
-import { homedir } from 'os'
+import { homedir } from 'node:os'
 import { logForDebugging } from '../debug.js'
 import {
   filterExistingPaths,

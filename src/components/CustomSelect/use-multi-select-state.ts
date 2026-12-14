@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { isDeepStrictEqual } from 'util'
+import { isDeepStrictEqual } from 'node:util'
 import { useRegisterOverlay } from '../../context/overlayContext.js'
 import { type InputEvent, useInput } from '@anthropic/ink'
 import {

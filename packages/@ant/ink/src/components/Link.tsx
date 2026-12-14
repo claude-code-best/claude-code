@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import React from 'react';
+import type React from 'react';
 import { supportsHyperlinks } from '../core/supports-hyperlinks.js';
 import Text from './Text.js';
 

@@ -1,3 +1,5 @@
+import type { WebSearchProgress } from 'src/types/tools.js'
+
 export interface SearchResult {
   title: string
   url: string
@@ -19,11 +21,7 @@ export interface SearchOptions {
   contextMaxCharacters?: number
 }
 
-export interface SearchProgress {
-  type: 'query_update' | 'search_results_received'
-  query?: string
-  resultCount?: number
-}
+export type SearchProgress = WebSearchProgress
 
 export interface WebSearchAdapter {
   search(query: string, options: SearchOptions): Promise<SearchResult[]>

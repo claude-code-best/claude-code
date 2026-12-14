@@ -1,2 +1,1 @@
-// Auto-generated type stub — replace with real implementation
-export type logError = any
+export type logError = typeof import('src/utils/log.js').logError

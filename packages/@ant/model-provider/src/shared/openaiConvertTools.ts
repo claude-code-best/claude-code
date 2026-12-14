@@ -128,7 +128,11 @@ function sanitizeJsonSchema(
  */
 export function anthropicToolChoiceToOpenAI(
   toolChoice: unknown,
-): string | { type: 'function'; function: { name: string } } | undefined {
+):
+  | 'required'
+  | 'auto'
+  | { type: 'function'; function: { name: string } }
+  | undefined {
   if (!toolChoice || typeof toolChoice !== 'object') return undefined
 
   const tc = toolChoice as Record<string, unknown>

@@ -3,8 +3,8 @@ import type {
   ElicitResult,
   JSONRPCMessage,
 } from '@modelcontextprotocol/sdk/types.js'
-import { randomUUID } from 'crypto'
-import type { AssistantMessage } from 'src//types/message.js'
+import { randomUUID } from 'node:crypto'
+import type { AssistantMessage } from 'src/types/message.js'
 import type {
   HookInput,
   HookJSONOutput,
@@ -698,7 +698,7 @@ export class StructuredIO {
             {
               subtype: 'hook_callback',
               callback_id: callbackId,
-              input: input as any,
+              input,
               tool_use_id: toolUseID || undefined,
             },
             hookJSONOutputSchema(),

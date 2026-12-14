@@ -1,4 +1,4 @@
-import * as React from 'react';
+import type * as React from 'react';
 import { InterruptedByUser } from 'src/components/InterruptedByUser.js';
 import { MessageResponse } from 'src/components/MessageResponse.js';
 

@@ -1,5 +1,5 @@
-import { relative } from 'path';
-import * as React from 'react';
+import { relative } from 'node:path';
+import type * as React from 'react';
 import { getCwd } from 'src/utils/cwd.js';
 import { Box, Text } from '@anthropic/ink';
 import { HighlightedCode } from './HighlightedCode.js';

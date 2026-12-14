@@ -455,7 +455,7 @@ export interface AcpAgent {
 
 // ── Module-local helpers used only by the class shell ────────────
 
-import { type UUID } from 'node:crypto'
+import type { UUID } from 'node:crypto'
 import { deserializeMessages } from '../../../utils/conversationRecovery.js'
 import { getLastSessionLog } from '../../../utils/sessionStorage.js'
 

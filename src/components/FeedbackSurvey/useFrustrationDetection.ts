@@ -51,7 +51,7 @@ export function useFrustrationDetection(
       void submitTranscriptShare(messages, 'frustration', crypto.randomUUID())
       setState('submitted')
     } else {
-      saveGlobalConfig((current: any) => ({
+      saveGlobalConfig(current => ({
         ...current,
         transcriptShareDismissed: true,
       }))

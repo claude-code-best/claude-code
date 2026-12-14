@@ -5,9 +5,9 @@
  * instead of mocking fs, to avoid cross-test mock pollution.
  */
 import { describe, expect, test, beforeEach, afterAll } from 'bun:test'
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'fs'
-import { join } from 'path'
-import { tmpdir } from 'os'
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 
 // ─── setup: real temp dir via env var ──────────────────────────────────────
 

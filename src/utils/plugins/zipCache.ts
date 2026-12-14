@@ -29,7 +29,7 @@
  *               └── 2.1.3.zip
  */
 
-import { randomBytes } from 'crypto'
+import { randomBytes } from 'node:crypto'
 import {
   chmod,
   lstat,
@@ -39,9 +39,9 @@ import {
   rm,
   stat,
   writeFile,
-} from 'fs/promises'
-import { tmpdir } from 'os'
-import { basename, dirname, join } from 'path'
+} from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { basename, dirname, join } from 'node:path'
 import { logForDebugging } from '../debug.js'
 import { parseZipModes, unzipFile } from '../dxt/zip.js'
 import { isEnvTruthy } from '../envUtils.js'

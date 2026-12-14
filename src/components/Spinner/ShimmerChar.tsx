@@ -1,4 +1,4 @@
-import * as React from 'react';
+import type * as React from 'react';
 import { Text } from '@anthropic/ink';
 import type { Theme } from '../../utils/theme.js';
 

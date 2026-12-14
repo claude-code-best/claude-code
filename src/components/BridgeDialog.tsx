@@ -1,6 +1,6 @@
-import { basename } from 'path';
+import { basename } from 'node:path';
 import { toString as qrToString } from 'qrcode';
-import * as React from 'react';
+import type * as React from 'react';
 import { useEffect, useState } from 'react';
 import { getOriginalCwd } from '../bootstrap/state.js';
 import {

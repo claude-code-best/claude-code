@@ -7,8 +7,8 @@
  * Feature-gated by LAN_PIPES.
  */
 
-import { createSocket, type Socket as DgramSocket } from 'dgram'
-import { EventEmitter } from 'events'
+import { createSocket, type Socket as DgramSocket } from 'node:dgram'
+import { EventEmitter } from 'node:events'
 import { logError } from './log.js'
 
 // ---------------------------------------------------------------------------

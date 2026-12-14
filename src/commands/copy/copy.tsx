@@ -1,8 +1,9 @@
-import { mkdir, writeFile } from 'fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { marked, type Tokens } from 'marked';
-import { tmpdir } from 'os';
-import { join } from 'path';
-import React, { useRef } from 'react';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type React from 'react';
+import { useRef } from 'react';
 import type { CommandResultDisplay } from '../../commands.js';
 import type { OptionWithDescription } from '../../components/CustomSelect/select.js';
 import { Select } from '../../components/CustomSelect/select.js';

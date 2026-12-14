@@ -1,5 +1,5 @@
 import figures from 'figures';
-import * as React from 'react';
+import type * as React from 'react';
 import { useEffect } from 'react';
 import { Box, Text } from '@anthropic/ink';
 import { errorMessage } from '../../utils/errors.js';

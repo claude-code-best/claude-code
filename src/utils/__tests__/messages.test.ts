@@ -1,3 +1,4 @@
+import type { BashProgress } from '../../types/tools.js'
 import { describe, expect, test } from 'bun:test'
 import {
   deriveShortMessageId,
@@ -799,13 +800,6 @@ describe('computeMessageStructureKey + updateMessageLookupsIncremental: progress
   // trailing progress tick changes, or ShellProgressMessage's elapsed time
   // freezes at the first tick forever.
 
-  type BashProgress = {
-    type: 'bash_progress'
-    elapsedTimeSeconds: number
-    output: string
-    fullOutput: string
-  }
-
   function makeAssistantWithToolUse(toolUseID: string): Message {
     return createAssistantMessage({
       content: [
@@ -829,6 +823,7 @@ describe('computeMessageStructureKey + updateMessageLookupsIncremental: progress
       parentToolUseID,
       data: {
         type: 'bash_progress',
+        totalLines: 0,
         elapsedTimeSeconds,
         output: '',
         fullOutput: '',

@@ -76,7 +76,7 @@ Guidelines:
 
   async call(input: SendUserFileInput, context) {
     const { file_path } = input
-    const { stat } = await import('fs/promises')
+    const { stat } = await import('node:fs/promises')
 
     // Verify file exists and is readable
     let fileSize: number

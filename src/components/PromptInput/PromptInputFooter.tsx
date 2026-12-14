@@ -1,5 +1,5 @@
 import { feature } from 'bun:bundle';
-import * as React from 'react';
+import type * as React from 'react';
 import { memo, type ReactNode, useMemo, useRef, useState } from 'react';
 import { isBridgeEnabled } from '../../bridge/bridgeEnabled.js';
 import { getBridgeStatus } from '../../bridge/bridgeStatusUtil.js';
@@ -17,7 +17,7 @@ import type { Message } from '../../types/message.js';
 import type { PromptInputMode, VimMode } from '../../types/textInputTypes.js';
 import type { AutoUpdaterResult } from '../../utils/autoUpdater.js';
 import { isFullscreenEnvEnabled } from '../../utils/fullscreen.js';
-import { getPipeDisplayRole, isPipeControlled } from '../../utils/pipeTransport.js';
+import { getPipeDisplayRole, getPipeIpc, isPipeControlled } from '../../utils/pipeTransport.js';
 import { isUndercover } from '../../utils/undercover.js';
 import { CoordinatorTaskPanel, useCoordinatorTaskCount } from '../CoordinatorAgentStatus.js';
 import { getLastAssistantMessageId, StatusLine, statusLineShouldDisplay } from '../StatusLine.js';
@@ -275,8 +275,8 @@ function PipeStatusInline(): React.ReactNode {
   const routeMode: 'selected' | 'local' = pipeIpc?.routeMode ?? 'selected';
   const selectedRouteActive = routeMode !== 'local' && selectedPipes.length > 0;
   const setRouteMode = (mode: 'selected' | 'local') => {
-    setAppState((prev: any) => {
-      const pIpc = prev.pipeIpc ?? {};
+    setAppState(prev => {
+      const pIpc = getPipeIpc(prev);
       return { ...prev, pipeIpc: { ...pIpc, routeMode: mode } };
     });
   };
@@ -314,16 +314,16 @@ function PipeStatusInline(): React.ReactNode {
     } else if (_input === ' ') {
       const pipeName = allPipes[cursorIndex];
       if (pipeName) {
-        setAppState((prev: any) => {
-          const pIpc = prev.pipeIpc ?? {};
+        setAppState(prev => {
+          const pIpc = getPipeIpc(prev);
           const sel: string[] = pIpc.selectedPipes ?? [];
           const newSel = sel.includes(pipeName) ? sel.filter((n: string) => n !== pipeName) : [...sel, pipeName];
           return { ...prev, pipeIpc: { ...pIpc, selectedPipes: newSel } };
         });
       }
     } else if (key.return || key.escape) {
-      setAppState((prev: any) => {
-        const pIpc = prev.pipeIpc ?? {};
+      setAppState(prev => {
+        const pIpc = getPipeIpc(prev);
         return { ...prev, pipeIpc: { ...pIpc, selectorOpen: false } };
       });
     }

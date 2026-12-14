@@ -1,5 +1,5 @@
 import { coerce, gte } from 'semver'
-import type { Writable } from 'stream'
+import type { Writable } from 'node:stream'
 import { getClearTerminalSequence } from './clearTerminal.js'
 import type { Diff } from './frame.js'
 import { cursorMove, cursorTo, eraseLines } from './termio/csi.js'

@@ -1,5 +1,5 @@
 import { toString as qrToString } from 'qrcode';
-import * as React from 'react';
+import type * as React from 'react';
 import { useCallback, useEffect, useState } from 'react';
 import { Pane } from '@anthropic/ink';
 import { type KeyboardEvent, Box, Text } from '@anthropic/ink';

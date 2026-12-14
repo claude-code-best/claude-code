@@ -1,6 +1,6 @@
-import { chmod, mkdir, readFile, unlink, writeFile } from 'fs/promises'
-import { homedir } from 'os'
-import { join } from 'path'
+import { chmod, mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { logForDebugging } from 'src/utils/debug.js'
 
 const ISSUER = 'https://auth.openai.com'

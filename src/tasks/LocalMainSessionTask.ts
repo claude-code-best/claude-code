@@ -9,8 +9,8 @@
  * This reuses the LocalAgentTask state structure since the behavior is similar.
  */
 
-import type { UUID } from 'crypto'
-import { randomBytes } from 'crypto'
+import type { UUID } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import {
   OUTPUT_FILE_TAG,
   STATUS_TAG,
@@ -19,7 +19,7 @@ import {
   TASK_NOTIFICATION_TAG,
   TOOL_USE_ID_TAG,
 } from '../constants/xml.js'
-import { type QueryParams, query } from '../query.js'
+import type { QueryParams } from '../query/types.js'
 import { roughTokenCountEstimation } from '../services/tokenEstimation.js'
 import type { SetAppState } from '../Task.js'
 import { createTaskStateBase } from '../Task.js'
@@ -383,7 +383,7 @@ export function startBackgroundSession({
       let tokenCount = 0
       let lastRecordedUuid: UUID | null = messages.at(-1)?.uuid ?? null
 
-      for await (const event of query({
+      for await (const event of queryParams.toolUseContext.runQuery({
         messages: bgMessages,
         ...queryParams,
       })) {

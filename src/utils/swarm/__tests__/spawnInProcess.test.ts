@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { rmSync } from 'fs'
-import { tmpdir } from 'os'
-import { join } from 'path'
+import { rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { getDefaultAppState } from '../../../state/AppStateStore'
 import { readMailbox, writeToMailbox } from '../../teammateMailbox'
 import {

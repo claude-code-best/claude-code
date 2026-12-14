@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { BLACK_CIRCLE } from '../constants/figures.js';
 
 import { Box, Text } from '@anthropic/ink';

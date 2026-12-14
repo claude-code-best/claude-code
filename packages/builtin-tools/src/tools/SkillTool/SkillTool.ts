@@ -1,7 +1,8 @@
+import { isAgentMessage } from '../shared/toolProgress.js'
 import { feature } from 'bun:bundle'
 import type { ToolResultBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
 import uniqBy from 'lodash-es/uniqBy.js'
-import { dirname } from 'path'
+import { dirname } from 'node:path'
 import { getProjectRoot } from 'src/bootstrap/state.js'
 import {
   builtInCommandNames,
@@ -237,10 +238,7 @@ async function executeForkedSkill(
       agentMessages.push(message)
 
       // Report progress for tool uses (like AgentTool does)
-      if (
-        (message.type === 'assistant' || message.type === 'user') &&
-        onProgress
-      ) {
+      if (isAgentMessage(message) && onProgress) {
         const normalizedNew = normalizeMessages([message])
         for (const m of normalizedNew) {
           const contentArray = m.message?.content

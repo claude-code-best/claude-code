@@ -1,4 +1,4 @@
-import * as React from 'react';
+import type * as React from 'react';
 import { useMemo } from 'react';
 import { type Command, formatDescriptionWithSource } from '../../commands.js';
 import { truncate } from '../../utils/truncate.js';

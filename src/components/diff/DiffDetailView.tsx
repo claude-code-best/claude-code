@@ -1,6 +1,7 @@
 import type { StructuredPatchHunk } from 'diff';
-import { resolve } from 'path';
-import React, { useMemo } from 'react';
+import { resolve } from 'node:path';
+import type React from 'react';
+import { useMemo } from 'react';
 import { useTerminalSize } from '../../hooks/useTerminalSize.js';
 import { Box, Text } from '@anthropic/ink';
 import { getCwd } from '../../utils/cwd.js';

@@ -1,4 +1,4 @@
-import type { Socket } from 'net'
+import type { Socket } from 'node:net'
 import { StringDecoder } from 'node:string_decoder'
 import { errorMessage } from './errors.js'
 import { jsonParse } from './slowOperations.js'

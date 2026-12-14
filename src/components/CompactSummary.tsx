@@ -1,4 +1,4 @@
-import * as React from 'react';
+import type * as React from 'react';
 import { BLACK_CIRCLE } from '../constants/figures.js';
 import { Box, Text } from '@anthropic/ink';
 import type { Screen } from '../screens/REPL.js';

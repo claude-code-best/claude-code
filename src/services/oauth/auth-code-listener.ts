@@ -1,10 +1,10 @@
-import type { IncomingMessage, ServerResponse } from 'http'
-import { createServer, type Server } from 'http'
-import type { AddressInfo } from 'net'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { logEvent } from 'src/services/analytics/index.js'
 import { getOauthConfig } from '../../constants/oauth.js'
 import { logError } from '../../utils/log.js'
-import { shouldUseClaudeAIAuth } from './client.js'
+import { shouldUseClaudeAIAuth } from './tokenPolicy.js'
 
 /**
  * Temporary localhost HTTP server that listens for OAuth authorization code redirects.

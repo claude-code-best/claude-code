@@ -1,5 +1,6 @@
 import { feature } from 'bun:bundle';
-import React, { useEffect } from 'react';
+import type React from 'react';
+import { useEffect } from 'react';
 import { useNotifications } from '../context/notifications.js';
 import { Text } from '@anthropic/ink';
 import { getGlobalConfig } from '../utils/config.js';

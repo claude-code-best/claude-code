@@ -4,40 +4,25 @@ import { Box } from '@anthropic/ink';
 import type { Screen } from '../screens/REPL.js';
 import type { Tools } from '../Tool.js';
 import type { RenderableMessage } from '../types/message.js';
+import { getDisplayMessageFromCollapsed, hasAnyToolInProgress } from '../utils/collapseReadSearch.js';
 import {
-  getDisplayMessageFromCollapsed,
-  getSearchExtraToolsOrReadInfo,
-  getToolUseIdsFromCollapsedGroup,
-  hasAnyToolInProgress,
-} from '../utils/collapseReadSearch.js';
-import {
-  type buildMessageLookups,
+  type MessageLookups,
   EMPTY_STRING_SET,
   getProgressMessagesFromLookup,
   getSiblingToolUseIDsFromLookup,
-  getToolUseID,
 } from '../utils/messages.js';
 import { hasThinkingContent, Message } from './Message.js';
-
-// Narrow the first element of MessageContent to a block with known shape.
-type ContentBlock = {
-  type: string;
-  name?: string;
-  input?: unknown;
-  id?: string;
-  text?: string;
-  [key: string]: unknown;
-};
-const firstBlock = (content: unknown): ContentBlock | undefined => {
-  if (!Array.isArray(content)) return undefined;
-  const b = content[0];
-  if (b == null || typeof b === 'string') return undefined;
-  return b as ContentBlock;
-};
 import { MessageModel } from './MessageModel.js';
-import { shouldRenderStatically } from './Messages.js';
+import {
+  allToolsResolved,
+  isMessageStreaming,
+  shouldAnimateMessage,
+  shouldRenderStatically,
+} from './messages/renderPolicy.js';
 import { MessageTimestamp } from './MessageTimestamp.js';
 import { OffscreenFreeze } from './OffscreenFreeze.js';
+
+export { allToolsResolved, isMessageStreaming, hasContentAfterIndex } from './messages/renderPolicy.js';
 
 export type Props = {
   message: RenderableMessage;
@@ -61,68 +46,9 @@ export type Props = {
   latestBashOutputUUID: string | null;
   columns: number;
   isLoading: boolean;
-  lookups: ReturnType<typeof buildMessageLookups>;
+  lookups: MessageLookups;
   shouldCollapseDiffs?: boolean;
 };
-
-/**
- * Scans forward from `index+1` to check if any "real" content follows. Used to
- * decide whether a collapsed read/search group should stay in its active
- * (grey dot, present-tense "Reading…") state while the query is still loading.
- *
- * Exported so Messages.tsx can compute this once per message and pass the
- * result as a boolean prop — avoids passing the full `renderableMessages` array
- * to each MessageRow (which React Compiler would pin in the fiber's memoCache,
- * accumulating every historical version of the array ≈ 1-2MB over a 7-turn session).
- */
-export function hasContentAfterIndex(
-  messages: RenderableMessage[],
-  index: number,
-  tools: Tools,
-  streamingToolUseIDs: Set<string>,
-): boolean {
-  for (let i = index + 1; i < messages.length; i++) {
-    const msg = messages[i];
-    if (msg?.type === 'assistant') {
-      const content = firstBlock(msg.message.content);
-      if (content?.type === 'thinking' || content?.type === 'redacted_thinking') {
-        continue;
-      }
-      if (content?.type === 'tool_use') {
-        if (getSearchExtraToolsOrReadInfo(content.name!, content.input, tools).isCollapsible) {
-          continue;
-        }
-        // Non-collapsible tool uses appear in syntheticStreamingToolUseMessages
-        // before their ID is added to inProgressToolUseIDs. Skip while streaming
-        // to avoid briefly finalizing the read group.
-        if (streamingToolUseIDs.has(content.id!)) {
-          continue;
-        }
-      }
-      return true;
-    }
-    if (msg?.type === 'system' || msg?.type === 'attachment') {
-      continue;
-    }
-    // Tool results arrive while the collapsed group is still being built
-    if (msg?.type === 'user') {
-      const content = firstBlock(msg.message.content);
-      if (content?.type === 'tool_result') {
-        continue;
-      }
-    }
-    // Collapsible grouped_tool_use messages arrive transiently before being
-    // merged into the current collapsed group on the next render cycle
-    if (msg?.type === 'grouped_tool_use') {
-      const firstInput = firstBlock(msg.messages[0]?.message.content)?.input;
-      if (getSearchExtraToolsOrReadInfo(msg.toolName, firstInput, tools).isCollapsible) {
-        continue;
-      }
-    }
-    return true;
-  }
-  return false;
-}
 
 function MessageRowImpl({
   message: msg,
@@ -169,26 +95,13 @@ function MessageRowImpl({
     lookups,
   );
 
-  let shouldAnimate = false;
-  if (canAnimate) {
-    if (isGrouped) {
-      shouldAnimate = msg.messages.some(m => {
-        const content = firstBlock(m.message.content);
-        return content?.type === 'tool_use' && inProgressToolUseIDs.has(content.id!);
-      });
-    } else if (isCollapsed) {
-      shouldAnimate = hasAnyToolInProgress(msg, inProgressToolUseIDs);
-    } else {
-      const toolUseID = getToolUseID(msg);
-      shouldAnimate = !toolUseID || inProgressToolUseIDs.has(toolUseID);
-    }
-  }
+  const shouldAnimate = canAnimate && shouldAnimateMessage(msg, inProgressToolUseIDs);
 
   const hasMetadata =
     isTranscriptMode &&
     displayMsg.type === 'assistant' &&
     Array.isArray(displayMsg.message.content) &&
-    (displayMsg.message.content as Array<{ type: string }>).some(c => c.type === 'text') &&
+    displayMsg.message.content.some(c => c.type === 'text') &&
     (displayMsg.timestamp || displayMsg.message.model);
 
   const messageEl = (
@@ -235,50 +148,6 @@ function MessageRowImpl({
       </Box>
     </OffscreenFreeze>
   );
-}
-
-/**
- * Checks if a message is "streaming" - i.e., its content may still be changing.
- * Exported for testing.
- */
-export function isMessageStreaming(msg: RenderableMessage, streamingToolUseIDs: Set<string>): boolean {
-  if (msg.type === 'grouped_tool_use') {
-    return msg.messages.some(m => {
-      const content = firstBlock(m.message.content);
-      return content?.type === 'tool_use' && streamingToolUseIDs.has(content.id!);
-    });
-  }
-  if (msg.type === 'collapsed_read_search') {
-    const toolIds = getToolUseIdsFromCollapsedGroup(msg);
-    return toolIds.some(id => streamingToolUseIDs.has(id));
-  }
-  const toolUseID = getToolUseID(msg);
-  return !!toolUseID && streamingToolUseIDs.has(toolUseID);
-}
-
-/**
- * Checks if all tools in a message are resolved.
- * Exported for testing.
- */
-export function allToolsResolved(msg: RenderableMessage, resolvedToolUseIDs: Set<string>): boolean {
-  if (msg.type === 'grouped_tool_use') {
-    return msg.messages.every(m => {
-      const content = firstBlock(m.message.content);
-      return content?.type === 'tool_use' && resolvedToolUseIDs.has(content.id!);
-    });
-  }
-  if (msg.type === 'collapsed_read_search') {
-    const toolIds = getToolUseIdsFromCollapsedGroup(msg);
-    return toolIds.every(id => resolvedToolUseIDs.has(id));
-  }
-  if (msg.type === 'assistant') {
-    const block = firstBlock(msg.message.content);
-    if (block?.type === 'server_tool_use') {
-      return resolvedToolUseIDs.has(block.id!);
-    }
-  }
-  const toolUseID = getToolUseID(msg);
-  return !toolUseID || resolvedToolUseIDs.has(toolUseID);
 }
 
 /**

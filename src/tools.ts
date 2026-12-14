@@ -1,5 +1,5 @@
 // biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
-import { toolMatchesName, type Tool, type Tools } from './Tool.js'
+import type { Tool, Tools } from './Tool.js'
 import { AgentTool } from '@claude-code-best/builtin-tools/tools/AgentTool/AgentTool.js'
 import { SkillTool } from '@claude-code-best/builtin-tools/tools/SkillTool/SkillTool.js'
 import { BashTool } from '@claude-code-best/builtin-tools/tools/BashTool/BashTool.js'
@@ -98,7 +98,7 @@ import { TaskCreateTool } from '@claude-code-best/builtin-tools/tools/TaskCreate
 import { TaskGetTool } from '@claude-code-best/builtin-tools/tools/TaskGetTool/TaskGetTool.js'
 import { TaskUpdateTool } from '@claude-code-best/builtin-tools/tools/TaskUpdateTool/TaskUpdateTool.js'
 import { TaskListTool } from '@claude-code-best/builtin-tools/tools/TaskListTool/TaskListTool.js'
-import uniqBy from 'lodash-es/uniqBy.js'
+import { mergeToolPool, selectTools } from '@claude-code-best/agent-tools'
 import { isSearchExtraToolsEnabledOptimistic } from './utils/searchExtraTools.js'
 import { isTodoV2Enabled } from './utils/tasks.js'
 // Dead code elimination: conditional import for CLAUDE_CODE_VERIFY_PLAN
@@ -188,11 +188,8 @@ export const TOOL_PRESETS = ['default'] as const
 export type ToolPreset = (typeof TOOL_PRESETS)[number]
 
 export function parseToolPreset(preset: string): ToolPreset | null {
-  const presetString = preset.toLowerCase()
-  if (!TOOL_PRESETS.includes(presetString as ToolPreset)) {
-    return null
-  }
-  return presetString as ToolPreset
+  const normalized = preset.toLowerCase()
+  return TOOL_PRESETS.find(name => name === normalized) ?? null
 }
 
 /**
@@ -330,33 +327,16 @@ export const getTools = (permissionContext: ToolPermissionContext): Tools => {
     return filterToolsByDenyRules(simpleTools, permissionContext)
   }
 
-  // Get all base tools and filter out special tools that get added conditionally
-  const specialTools = new Set([
-    ListMcpResourcesTool.name,
-    ReadMcpResourceTool.name,
-    SYNTHETIC_OUTPUT_TOOL_NAME,
-  ])
-
-  const tools = getAllBaseTools().filter(tool => !specialTools.has(tool.name))
-
-  // Filter out tools that are denied by the deny rules
-  let allowedTools = filterToolsByDenyRules(tools, permissionContext)
-
-  // When REPL mode is enabled, hide primitive tools from direct use.
-  // They're still accessible inside REPL via the VM context.
-  if (isReplModeEnabled()) {
-    const replEnabled = allowedTools.some(tool =>
-      toolMatchesName(tool, REPL_TOOL_NAME),
-    )
-    if (replEnabled) {
-      allowedTools = allowedTools.filter(
-        tool => !REPL_ONLY_TOOLS.has(tool.name),
-      )
-    }
-  }
-
-  const isEnabled = allowedTools.map(_ => _.isEnabled())
-  return allowedTools.filter((_, i) => isEnabled[i])
+  return selectTools(getAllBaseTools(), {
+    reserved: new Set([
+      ListMcpResourcesTool.name,
+      ReadMcpResourceTool.name,
+      SYNTHETIC_OUTPUT_TOOL_NAME,
+    ]),
+    denied: tool => Boolean(getDenyRuleForTool(permissionContext, tool)),
+    wrapper: isReplModeEnabled() ? REPL_TOOL_NAME : null,
+    wrapped: REPL_ONLY_TOOLS,
+  })
 }
 
 /**
@@ -384,19 +364,7 @@ export function assembleToolPool(
   // Filter out MCP tools that are in the deny list
   const allowedMcpTools = filterToolsByDenyRules(mcpTools, permissionContext)
 
-  // Sort each partition for prompt-cache stability, keeping built-ins as a
-  // contiguous prefix. The server's claude_code_system_cache_policy places a
-  // global cache breakpoint after the last prefix-matched built-in tool; a flat
-  // sort would interleave MCP tools into built-ins and invalidate all downstream
-  // cache keys whenever an MCP tool sorts between existing built-ins. uniqBy
-  // preserves insertion order, so built-ins win on name conflict.
-  // Avoid Array.toSorted (Node 20+) — we support Node 18. builtInTools is
-  // readonly so copy-then-sort; allowedMcpTools is a fresh .filter() result.
-  const byName = (a: Tool, b: Tool) => a.name.localeCompare(b.name)
-  return uniqBy(
-    [...builtInTools].sort(byName).concat(allowedMcpTools.sort(byName)),
-    'name',
-  )
+  return mergeToolPool(builtInTools, allowedMcpTools)
 }
 
 /**

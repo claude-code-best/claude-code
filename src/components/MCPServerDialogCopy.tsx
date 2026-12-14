@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { Link, Text } from '@anthropic/ink';
 
 export function MCPServerDialogCopy(): React.ReactNode {

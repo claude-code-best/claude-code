@@ -12,10 +12,15 @@
  * Protocol: newline-delimited JSON (NDJSON), one message per line.
  */
 
-import { createServer, createConnection, type Server, type Socket } from 'net'
-import { mkdir, unlink, readdir, writeFile } from 'fs/promises'
-import { join } from 'path'
-import { EventEmitter } from 'events'
+import {
+  createServer,
+  createConnection,
+  type Server,
+  type Socket,
+} from 'node:net'
+import { mkdir, unlink, readdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { EventEmitter } from 'node:events'
 import type { ContentBlockParam } from '@anthropic-ai/sdk/resources/messages.mjs'
 import type { PermissionDecision } from '../types/permissions.js'
 import type { PermissionUpdate } from './permissions/PermissionUpdateSchema.js'
@@ -236,7 +241,7 @@ export class PipeServer extends EventEmitter {
         // Write a registry file so listPipes() can discover this server.
         if (process.platform === 'win32') {
           const regFile = join(getPipesDir(), `${this.name}.pipe`)
-          const { hostname } = require('os') as typeof import('os')
+          const { hostname } = require('node:os') as typeof import('os')
           void writeFile(
             regFile,
             JSON.stringify({
@@ -424,7 +429,7 @@ export class PipeClient extends EventEmitter {
   }
 
   private async connectUds(timeoutMs: number): Promise<void> {
-    const { access } = await import('fs/promises')
+    const { access } = await import('node:fs/promises')
     const deadline = Date.now() + timeoutMs
     const retryDelayMs = 300
 
@@ -725,7 +730,7 @@ export function getPipeDisplayRole(pipeIpc: PipeIpcState): string {
  */
 export function getLocalIp(): string {
   try {
-    const { networkInterfaces } = require('os') as typeof import('os')
+    const { networkInterfaces } = require('node:os') as typeof import('os')
     const nets = networkInterfaces()
     for (const name of Object.keys(nets)) {
       for (const net of nets[name] ?? []) {
@@ -742,7 +747,8 @@ export function getLocalIp(): string {
  * Safely read pipeIpc from AppState, returning the default if not yet initialized.
  * This avoids crashes when the state hasn't been extended by the PIPE_IPC bootstrap.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function getPipeIpc(state: any): PipeIpcState {
+export function getPipeIpc(
+  state: { readonly pipeIpc?: PipeIpcState } | null | undefined,
+): PipeIpcState {
   return state?.pipeIpc ?? DEFAULT_PIPE_IPC
 }

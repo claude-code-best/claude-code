@@ -13,7 +13,7 @@
  * On Windows: no-op chmod, but a one-time warning is logged via logError.
  */
 
-import { promises as fs } from 'fs'
+import { promises as fs } from 'node:fs'
 import { getGlobalClaudeFile } from '../../utils/env.js'
 import { getGlobalConfig, saveGlobalConfig } from '../../utils/config.js'
 import { logError } from '../../utils/log.js'

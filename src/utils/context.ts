@@ -1,8 +1,13 @@
 // biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
 import { CONTEXT_1M_BETA_HEADER } from '../constants/betas.js'
 import { getGlobalConfig } from './config.js'
-import { isEnvTruthy } from './envUtils.js'
-import { getCanonicalName } from './model/model.js'
+import {
+  has1mContext,
+  modelSupports1M,
+  is1mContextDisabled,
+} from './model/longContext.js'
+export { has1mContext, modelSupports1M, is1mContextDisabled }
+import { getCanonicalName } from './model/canonical.js'
 import { resolveAntModel } from './model/antModels.js'
 import {
   CHATGPT_CODEX_MAX_OUTPUT_TOKENS,
@@ -28,34 +33,6 @@ const MAX_OUTPUT_TOKENS_UPPER_LIMIT = 64_000
 // import cycle.
 export const CAPPED_DEFAULT_MAX_TOKENS = 8_000
 export const ESCALATED_MAX_TOKENS = 64_000
-
-/**
- * Check if 1M context is disabled via environment variable.
- * Used by C4E admins to disable 1M context for HIPAA compliance.
- */
-export function is1mContextDisabled(): boolean {
-  return isEnvTruthy(process.env.CLAUDE_CODE_DISABLE_1M_CONTEXT)
-}
-
-export function has1mContext(model: string): boolean {
-  if (is1mContextDisabled()) {
-    return false
-  }
-  return /\[1m\]/i.test(model)
-}
-
-// @[MODEL LAUNCH]: Update this pattern if the new model supports 1M context
-export function modelSupports1M(model: string): boolean {
-  if (is1mContextDisabled()) {
-    return false
-  }
-  const canonical = getCanonicalName(model)
-  return (
-    canonical.includes('claude-sonnet-4') ||
-    canonical.includes('opus-4-6') ||
-    canonical.includes('opus-4-7')
-  )
-}
 
 export function getContextWindowForModel(
   model: string,

@@ -1,7 +1,7 @@
 import { execa } from 'execa';
-import { readFile } from 'fs/promises';
-import { join } from 'path';
-import * as React from 'react';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import type * as React from 'react';
 import { useCallback, useEffect, useState } from 'react';
 import type { CommandResultDisplay } from '../../commands.js';
 import { Select } from '../../components/CustomSelect/select.js';

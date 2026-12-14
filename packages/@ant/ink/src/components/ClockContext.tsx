@@ -1,4 +1,5 @@
-import React, { createContext, useEffect, useState } from 'react';
+import type React from 'react';
+import { createContext, useEffect, useState } from 'react';
 import { FRAME_INTERVAL_MS } from '../core/constants.js';
 import { useTerminalFocus } from '../hooks/use-terminal-focus.js';
 

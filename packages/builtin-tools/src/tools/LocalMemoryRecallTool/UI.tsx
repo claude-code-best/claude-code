@@ -1,4 +1,4 @@
-import * as React from 'react';
+import type * as React from 'react';
 import { Text } from '@anthropic/ink';
 import { MessageResponse } from 'src/components/MessageResponse.js';
 import { OutputLine } from 'src/components/shell/OutputLine.js';

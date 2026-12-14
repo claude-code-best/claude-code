@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { z } from 'zod/v4'
+import type { z } from 'zod/v4'
 import { WORKFLOW_DIR_NAME, WORKFLOW_TOOL_NAME } from '../constants.js'
 import { resolveNamedWorkflow } from '../engine/namedWorkflows.js'
 import { runWorkflow } from '../engine/runWorkflow.js'

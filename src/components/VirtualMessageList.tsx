@@ -1,5 +1,5 @@
 import type { RefObject } from 'react';
-import * as React from 'react';
+import type * as React from 'react';
 import { useCallback, useContext, useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore } from 'react';
 import { useVirtualScroll } from '../hooks/useVirtualScroll.js';
 import { Box, type DOMElement, type ScrollBoxHandle, type MatchPosition } from '@anthropic/ink';

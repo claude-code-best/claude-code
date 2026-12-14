@@ -1,3 +1,4 @@
+import { isAgentMessage, isShellProgress } from '../shared/toolProgress.js';
 import { feature } from 'bun:bundle';
 import * as React from 'react';
 import { buildTool, type ToolDef, toolMatchesName } from 'src/Tool.js';
@@ -1268,19 +1269,17 @@ export const AgentTool = buildTool({
               // receives tool_progress events just as it does for the main agent.
               if (
                 message.type === 'progress' &&
-                ((message.data as { type: string })?.type === 'bash_progress' ||
-                  (message.data as { type: string })?.type === 'powershell_progress') &&
+                isShellProgress(message.data) &&
+                typeof message.toolUseID === 'string' &&
                 onProgress
               ) {
                 onProgress({
-                  toolUseID: message.toolUseID as string,
+                  toolUseID: message.toolUseID,
                   data: message.data,
                 });
               }
 
-              if (message.type !== 'assistant' && message.type !== 'user') {
-                continue;
-              }
+              if (!isAgentMessage(message)) continue;
 
               // Increment token count in spinner for assistant messages
               // Subagent streaming events are filtered out in runAgent.ts, so we

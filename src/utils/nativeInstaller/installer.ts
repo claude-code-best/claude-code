@@ -10,7 +10,7 @@
  * - Support for both JS and native builds
  */
 
-import { constants as fsConstants, type Stats } from 'fs'
+import { constants as fsConstants, type Stats } from 'node:fs'
 import {
   access,
   chmod,
@@ -27,9 +27,9 @@ import {
   symlink,
   unlink,
   writeFile,
-} from 'fs/promises'
-import { homedir } from 'os'
-import { basename, delimiter, dirname, join, resolve } from 'path'
+} from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { basename, delimiter, dirname, join, resolve } from 'node:path'
 import {
   type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
   logEvent,
@@ -39,8 +39,6 @@ import { registerCleanup } from '../cleanupRegistry.js'
 import { getGlobalConfig, saveGlobalConfig } from '../config.js'
 import { logForDebugging } from '../debug.js'
 import { getCurrentInstallationType } from '../doctorDiagnostic.js'
-import { env } from '../env.js'
-import { envDynamic } from '../envDynamic.js'
 import { isEnvTruthy } from '../envUtils.js'
 import { errorMessage, getErrnoCode, isENOENT, toError } from '../errors.js'
 import { execFileNoThrowWithCwd } from '../execFileNoThrow.js'
@@ -70,6 +68,7 @@ import {
   readLockContent,
   withLock,
 } from './pidLock.js'
+import { getBinaryName, getPlatform } from './platform.js'
 
 export const VERSION_RETENTION_COUNT = 2
 
@@ -84,33 +83,7 @@ export type SetupMessage = {
   type: 'path' | 'alias' | 'info' | 'error'
 }
 
-export function getPlatform(): string {
-  // Use env.platform which already handles platform detection and defaults to 'linux'
-  const os = env.platform
-
-  const arch =
-    process.arch === 'x64' ? 'x64' : process.arch === 'arm64' ? 'arm64' : null
-
-  if (!arch) {
-    const error = new Error(`Unsupported architecture: ${process.arch}`)
-    logForDebugging(
-      `Native installer does not support architecture: ${process.arch}`,
-      { level: 'error' },
-    )
-    throw error
-  }
-
-  // Check for musl on Linux and adjust platform accordingly
-  if (os === 'linux' && envDynamic.isMuslEnvironment()) {
-    return `linux-${arch}-musl`
-  }
-
-  return `${os}-${arch}`
-}
-
-export function getBinaryName(platform: string): string {
-  return platform.startsWith('win32') ? 'claude.exe' : 'claude'
-}
+export { getBinaryName, getPlatform }
 
 function getBaseDirectories() {
   const platform = getPlatform()

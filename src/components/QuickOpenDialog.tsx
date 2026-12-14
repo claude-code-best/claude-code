@@ -1,5 +1,5 @@
-import * as path from 'path';
-import * as React from 'react';
+import * as path from 'node:path';
+import type * as React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { useRegisterOverlay } from '../context/overlayContext.js';
 import { generateFileSuggestions } from '../hooks/fileSuggestions.js';

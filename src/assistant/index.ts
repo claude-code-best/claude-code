@@ -1,5 +1,5 @@
-import { readFileSync } from 'fs'
-import { join } from 'path'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { getKairosActive, getSessionId } from '../bootstrap/state.js'
 import type { AppState } from '../state/AppState.js'
 import { formatAgentId } from '../utils/agentId.js'

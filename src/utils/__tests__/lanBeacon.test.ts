@@ -33,7 +33,7 @@ let useLanBeaconDgramStubs = false
 let stubSocketFactory: () => typeof mockSocket = () => mockSocket
 mock.module('dgram', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const real = require('dgram') as Record<string, unknown>
+  const real = require('node:dgram') as Record<string, unknown>
   return {
     ...real,
     default: real,

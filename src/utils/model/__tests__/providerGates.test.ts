@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { relative, resolve } from 'path'
+import { relative, resolve } from 'node:path'
 
 const PROJECT_ROOT = resolve(__dirname, '..', '..', '..', '..')
 const RUNNER_ABS = resolve(__dirname, 'providerGates.runner.ts')

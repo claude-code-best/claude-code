@@ -1,6 +1,7 @@
 import chalk from 'chalk';
-import * as path from 'path';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import * as path from 'node:path';
+import type React from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { logEvent } from 'src/services/analytics/index.js';
 import type { CommandResultDisplay, LocalJSXCommandContext } from '../../commands.js';
 import { Select } from '../../components/CustomSelect/index.js';

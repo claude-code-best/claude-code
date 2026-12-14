@@ -1,5 +1,5 @@
 import { feature } from 'bun:bundle'
-import { basename } from 'path'
+import { basename } from 'node:path'
 import { useCallback, useEffect, useRef } from 'react'
 import { getSessionId } from '../../bootstrap/state.js'
 import type { Command } from '../../commands.js'
@@ -504,7 +504,7 @@ export function useManageMCPConnections(
             case 'register':
               logMCPDebug(client.name, 'Channel notifications registered')
               client.client.setNotificationHandler(
-                ChannelMessageNotificationSchema() as any,
+                ChannelMessageNotificationSchema(),
                 async notification => {
                   const { content, meta } = notification.params
                   logMCPDebug(
@@ -524,7 +524,7 @@ export function useManageMCPConnections(
                     value: wrapChannelMessage(client.name, content, meta),
                     priority: 'next',
                     isMeta: true,
-                    origin: { kind: 'channel', server: client.name } as any,
+                    origin: { kind: 'channel', server: client.name },
                     skipSlashCommands: true,
                   })
                 },
@@ -539,7 +539,7 @@ export function useManageMCPConnections(
                 client.capabilities?.experimental?.['claude/channel/permission']
               ) {
                 client.client.setNotificationHandler(
-                  ChannelPermissionNotificationSchema() as any,
+                  ChannelPermissionNotificationSchema(),
                   async notification => {
                     const { request_id, behavior } = notification.params
                     const resolved =

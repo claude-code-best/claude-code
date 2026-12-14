@@ -1,4 +1,4 @@
-import * as React from 'react';
+import type * as React from 'react';
 import type { CommandResultDisplay } from '../../commands.js';
 import { Pane } from '@anthropic/ink';
 import { ThemePicker } from '../../components/ThemePicker.js';

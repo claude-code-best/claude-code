@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { Box, color, Link, Text, useTheme, useTabHeaderFocus } from '@anthropic/ink';
 import type { CommandResultDisplay } from '../../types/command.js';
 import { SandboxManager } from '../../utils/sandbox/sandbox-adapter.js';

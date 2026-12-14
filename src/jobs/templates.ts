@@ -1,5 +1,5 @@
-import { readdirSync, readFileSync } from 'fs'
-import { join, basename } from 'path'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, basename } from 'node:path'
 import { parseFrontmatter } from '../utils/frontmatterParser.js'
 import type { FrontmatterData } from '../utils/frontmatterParser.js'
 import { getClaudeConfigHomeDir } from '../utils/envUtils.js'

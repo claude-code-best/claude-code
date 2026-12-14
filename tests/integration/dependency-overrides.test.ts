@@ -57,7 +57,10 @@ describe('dependency security overrides', () => {
     )
     const gaxios = vertexRequire('gaxios') as {
       request(options: {
-        adapter(options: { headers: Headers; url: string }): Promise<{
+        adapter(options: {
+          headers: Headers | Record<string, string>
+          url: string
+        }): Promise<{
           config: unknown
           data: string
           headers: Record<string, string>
@@ -77,7 +80,9 @@ describe('dependency security overrides', () => {
         { body: 'payload', headers: { 'Content-Type': 'text/plain' } },
       ],
       adapter: async options => {
-        contentType = options.headers.get('content-type') ?? undefined
+        // gaxios 6 passes a plain object, gaxios 7 passes a Headers instance.
+        contentType =
+          new Headers(options.headers).get('content-type') ?? undefined
         return {
           config: options,
           data: '',

@@ -1,4 +1,4 @@
-import { homedir } from 'os'
+import { homedir } from 'node:os'
 
 const MAX_OUTPUT_LENGTH = 500
 const REDACTED_FILE_TOOLS = new Set([

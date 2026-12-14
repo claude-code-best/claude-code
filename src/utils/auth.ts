@@ -1,15 +1,14 @@
 import chalk from 'chalk'
-import { exec } from 'child_process'
+import { exec } from 'node:child_process'
 import { execa } from 'execa'
-import { mkdir, stat } from 'fs/promises'
+import { mkdir, stat } from 'node:fs/promises'
 import memoize from 'lodash-es/memoize.js'
-import { join } from 'path'
+import { join } from 'node:path'
 import { CLAUDE_AI_PROFILE_SCOPE } from 'src/constants/oauth.js'
 import {
   type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
   logEvent,
 } from 'src/services/analytics/index.js'
-import { getModelStrings } from 'src/utils/model/modelStrings.js'
 import {
   getAPIProvider,
   isThirdPartyAPIProvider,
@@ -24,10 +23,10 @@ import {
 } from '../services/mockRateLimits.js'
 import {
   isOAuthTokenExpired,
-  refreshOAuthToken,
   shouldUseClaudeAIAuth,
-} from '../services/oauth/client.js'
-import { getOauthProfileFromOauthToken } from '../services/oauth/getOauthProfile.js'
+} from '../services/oauth/tokenPolicy.js'
+import { refreshGrant } from '../services/oauth/refreshGrant.js'
+import { getOauthProfileFromOauthToken } from '../services/oauth/profileTransport.js'
 import type { OAuthTokens, SubscriptionType } from '../services/oauth/types.js'
 import {
   getApiKeyFromFileDescriptor,
@@ -43,7 +42,7 @@ import {
   isValidAwsStsOutput,
 } from './aws.js'
 import { AwsAuthStatusManager } from './awsAuthStatusManager.js'
-import { clearBetasCaches } from './betas.js'
+import { clearBetasCaches } from './betaHeaderCache.js'
 import {
   type AccountInfo,
   checkHasTrustDialogAccepted,
@@ -1015,7 +1014,9 @@ export function prefetchGcpCredentialsIfSafe(): void {
  *
  * Returns void to prevent misuse - use refreshAndGetAwsCredentials() to actually retrieve credentials.
  */
-export function prefetchAwsCredentialsAndBedRockInfoIfSafe(): void {
+export function prefetchAwsCredentialsAndBedRockInfoIfSafe(
+  prefetchModelIds: () => void,
+): void {
   // Check if either AWS command is configured
   const awsAuthRefresh = getConfiguredAwsAuthRefresh()
   const awsCredentialExport = getConfiguredAwsCredentialExport()
@@ -1039,7 +1040,7 @@ export function prefetchAwsCredentialsAndBedRockInfoIfSafe(): void {
 
   // Safe to prefetch - either not from project settings or trust already established
   void refreshAndGetAwsCredentials()
-  getModelStrings()
+  prefetchModelIds()
 }
 
 /** @private Use {@link getAnthropicApiKey} or {@link getAnthropicApiKeyWithSource} */
@@ -1523,14 +1524,18 @@ async function checkAndRefreshOAuthTokenIfNeededImpl(
     }
 
     logEvent('tengu_oauth_token_refresh_starting', {})
-    const refreshedTokens = await refreshOAuthToken(lockedTokens.refreshToken, {
-      // For Claude.ai subscribers, omit scopes so the default
-      // CLAUDE_AI_OAUTH_SCOPES applies — this allows scope expansion
-      // (e.g. adding user:file_upload) on refresh without re-login.
-      scopes: shouldUseClaudeAIAuth(lockedTokens.scopes)
-        ? undefined
-        : lockedTokens.scopes,
-    })
+    const refreshedTokens = await refreshGrant(
+      getClaudeAIOAuthTokens,
+      lockedTokens.refreshToken,
+      {
+        // For Claude.ai subscribers, omit scopes so the default
+        // CLAUDE_AI_OAUTH_SCOPES applies — this allows scope expansion
+        // (e.g. adding user:file_upload) on refresh without re-login.
+        scopes: shouldUseClaudeAIAuth(lockedTokens.scopes)
+          ? undefined
+          : lockedTokens.scopes,
+      },
+    )
     saveOAuthTokensIfNeeded(refreshedTokens)
 
     // Clear the cache after refreshing token

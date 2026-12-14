@@ -1,4 +1,4 @@
-import { basename } from 'path'
+import { basename } from 'node:path'
 import type { Message } from 'src/types/message.js'
 
 export type ArtifactInfo = {

@@ -8,7 +8,7 @@
  * - Others          → generic exe + HWND bind (offscreen)
  */
 
-import { extname } from 'path'
+import { extname } from 'node:path'
 
 export type AppType = 'excel' | 'word' | 'text' | 'browser' | 'generic'
 

@@ -125,15 +125,22 @@ export interface AppsPlatform {
 // WindowManagementPlatform (Windows HWND-targeted, no global APIs)
 // ---------------------------------------------------------------------------
 
-export type WindowAction =
-  | 'minimize'
-  | 'maximize'
-  | 'restore'
-  | 'close'
-  | 'focus'
-  | 'move_offscreen'
-  | 'move_resize'
-  | 'get_rect'
+const windowActions = [
+  'minimize',
+  'maximize',
+  'restore',
+  'close',
+  'focus',
+  'move_offscreen',
+  'move_resize',
+  'get_rect',
+] as const
+
+export type WindowAction = (typeof windowActions)[number]
+
+export function isWindowAction(action: string): action is WindowAction {
+  return windowActions.some(allowed => allowed === action)
+}
 
 export interface WindowManagementPlatform {
   /** Perform a window management action on the bound HWND. All via Win32 API, no global shortcuts. */

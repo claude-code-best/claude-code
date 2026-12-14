@@ -1,6 +1,6 @@
-import * as React from 'react';
+import type * as React from 'react';
 import { useLayoutEffect } from 'react';
-import { PassThrough } from 'stream';
+import { PassThrough } from 'node:stream';
 import stripAnsi from 'strip-ansi';
 import { wrappedRender as render, useApp } from '@anthropic/ink';
 

@@ -20,11 +20,11 @@ const {
   statSync,
   writeFileSync,
   chmodSync,
-} = require('fs')
-const { spawnSync } = require('child_process')
+} = require('node:fs')
+const { spawnSync } = require('node:child_process')
 const { setDefaultResultOrder } = require('node:dns')
-const path = require('path')
-const os = require('os')
+const path = require('node:path')
+const os = require('node:os')
 
 // Prefer IPv4 first — Bun on Windows sometimes fails GitHub over broken IPv6 paths.
 try {

@@ -55,14 +55,17 @@
     "check:fix": "biome check --fix .",
     "prepare": "husky",
     "test": "bun test --isolate",
+    "test:e2e": "bun run build && bun test --isolate tests/e2e",
+    "test:visual": "bun run test:e2e && bun run --cwd packages/remote-control-server build:web && bun tests/e2e/pixels.ts",
     "check:bundle": "bun run scripts/check-bundle-integrity.ts",
     "check:unused": "knip-bun",
     "postinstall": "node scripts/run-parallel.mjs scripts/postinstall.cjs --tolerate scripts/setup-chrome-mcp.mjs",
     "docs:dev": "npx mintlify dev",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p packages/remote-control-server/web --noEmit && tsc -p tests/e2e --noEmit",
     "check:ci": "biome ci .",
-    "precheck": "bun run typecheck && bun run check && bun test",
-    "rcs": "bun run scripts/rcs.ts"
+    "precheck": "bun run typecheck && biome check . && bun run check:architecture && bun run build && bun run check:bundle && bun test --isolate",
+    "rcs": "bun run scripts/rcs.ts",
+    "check:architecture": "bun scripts/architecture/check.ts"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "^0.19.0",
@@ -139,6 +142,7 @@
     "@types/stack-utils": "^2.0.3",
     "@types/turndown": "^5.0.6",
     "@types/ws": "^8.18.1",
+    "@xterm/headless": "6.0.0",
     "ajv": "^8.18.0",
     "asciichart": "^1.5.25",
     "audio-capture-napi": "workspace:*",
@@ -177,6 +181,7 @@
     "openai": "^6.34.0",
     "p-map": "^7.0.4",
     "picomatch": "^4.0.4",
+    "playwright-core": "1.62.1",
     "plist": "^3.1.0",
     "proper-lockfile": "^4.1.2",
     "qrcode": "^1.5.4",
@@ -208,6 +213,7 @@
     "zod": "^4.3.6"
   },
   "optionalDependencies": {
+    "@napi-rs/keyring": "2.1.2",
     "doubaoime-asr": "^0.1.0"
   },
   "overrides": {

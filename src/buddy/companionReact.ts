@@ -95,8 +95,8 @@ function buildTranscript(messages: Message[]): string {
           ? content.slice(0, 300)
           : Array.isArray(content)
             ? content
-                .filter((b: any) => b?.type === 'text')
-                .map((b: any) => b.text)
+                .filter(b => b?.type === 'text')
+                .map(b => b.text)
                 .join(' ')
                 .slice(0, 300)
             : ''

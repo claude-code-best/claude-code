@@ -1,6 +1,5 @@
 import Anthropic, { type ClientOptions } from '@anthropic-ai/sdk'
-import { randomUUID } from 'crypto'
-import type { GoogleAuth } from 'google-auth-library'
+import { randomUUID } from 'node:crypto'
 import {
   checkAndRefreshOAuthTokenIfNeeded,
   getAnthropicApiKey,
@@ -264,12 +263,12 @@ export async function getAnthropicClient({
       process.env['google_application_credentials']
 
     const googleAuth = isEnvTruthy(process.env.CLAUDE_CODE_SKIP_VERTEX_AUTH)
-      ? ({
+      ? {
           // Mock GoogleAuth for testing/proxy scenarios
           getClient: () => ({
             getRequestHeaders: () => ({}),
           }),
-        } as unknown as GoogleAuth)
+        }
       : new GoogleAuth({
           scopes: ['https://www.googleapis.com/auth/cloud-platform'],
           // Only use ANTHROPIC_VERTEX_PROJECT_ID as last resort fallback
@@ -287,10 +286,15 @@ export async function getAnthropicClient({
               }),
         })
 
-    const vertexArgs: ConstructorParameters<typeof AnthropicVertex>[0] = {
+    type VertexOptions = NonNullable<
+      ConstructorParameters<typeof AnthropicVertex>[0]
+    >
+    const vertexArgs: VertexOptions = {
       ...ARGS,
       region: getVertexRegionForModel(model),
-      googleAuth: googleAuth as any,
+      // Vertex pins google-auth-library v9 while the CLI uses v10. The
+      // shared runtime boundary is getClient().getRequestHeaders().
+      googleAuth: googleAuth as unknown as VertexOptions['googleAuth'],
       ...(isDebugToStdErr() && { logger: createStderrLogger() }),
     }
     // we have always been lying about the return type - this doesn't support batching or models

@@ -21,7 +21,7 @@ export class McpConnectionError extends McpError {
   constructor(
     serverName: string,
     message: string,
-    public readonly cause?: Error,
+    public override readonly cause?: Error,
   ) {
     super(message, serverName, 'CONNECTION_FAILED')
     this.name = 'McpConnectionError'

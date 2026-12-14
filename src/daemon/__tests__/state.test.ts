@@ -5,9 +5,9 @@
  * instead of mocking fs/envUtils, to avoid cross-test mock pollution.
  */
 import { describe, expect, test, beforeEach, afterAll } from 'bun:test'
-import { mkdtempSync, rmSync, existsSync, readFileSync } from 'fs'
-import { join } from 'path'
-import { tmpdir } from 'os'
+import { mkdtempSync, rmSync, existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 import { getClaudeConfigHomeDir } from '../../utils/envUtils.js'
 
 // ─── setup: real temp dir via env var ──────────────────────────────────────

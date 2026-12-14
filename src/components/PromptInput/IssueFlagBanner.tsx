@@ -1,4 +1,4 @@
-import * as React from 'react';
+import type * as React from 'react';
 import { FLAG_ICON } from '../../constants/figures.js';
 import { Box, Text } from '@anthropic/ink';
 

@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { Box, Dialog, Link, Text } from '@anthropic/ink';
 import { Select } from './CustomSelect/index.js';
 

@@ -12,27 +12,22 @@
  */
 import { feature } from 'bun:bundle'
 import { useEffect } from 'react'
+import type { AppStateStore } from '../state/AppStateStore.js'
 import * as pt from '../utils/pipeTransport.js'
 import * as pr from '../utils/pipeRegistry.js'
 import * as mm from './useMasterMonitor.js'
 import { getSessionId as _getSessionId } from '../bootstrap/state.js'
 import * as lb from '../utils/lanBeacon.js'
 import * as pp from '../utils/pipePermissionRelay.js'
-import * as osm from 'os'
-import type {
-  PipeMessage,
-  PipeServer,
-  PipeIpcState,
-} from '../utils/pipeTransport.js'
+import * as osm from 'node:os'
+import type { PipeServer } from '../utils/pipeTransport.js'
+import { createPipeMessageHandler } from '../utils/pipeMessageHandler.js'
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
-type StoreApi = {
-  getState: () => any
-  setState: (updater: (prev: any) => any) => void
-}
+type StoreApi = Pick<AppStateStore, 'getState' | 'setState'>
 
 export type UsePipeIpcOptions = {
   store: StoreApi
@@ -45,7 +40,7 @@ export type UsePipeIpcOptions = {
 
 function removeDeadSlave(slaveName: string, store: StoreApi): void {
   mm.removeSlaveClient(slaveName)
-  store.setState((prev: any) => {
+  store.setState(prev => {
     const pipeIpc = pt.getPipeIpc(prev)
     const { [slaveName]: _removed, ...remainingSlaves } = pipeIpc.slaves
     return {
@@ -122,13 +117,11 @@ function refreshDiscoveredPipes(
 
   // Only update state if the list actually changed
   const prev = pt.getPipeIpc(store.getState())
-  const prevNames = (prev.discoveredPipes ?? [])
-    .map((p: any) => p.pipeName)
-    .join(',')
+  const prevNames = (prev.discoveredPipes ?? []).map(p => p.pipeName).join(',')
   const newNames = allDiscovered.map(p => p.pipeName).join(',')
   if (prevNames === newNames) return
 
-  store.setState((prev: any) => {
+  store.setState(prev => {
     const pipeIpc = pt.getPipeIpc(prev)
     const aliveNames = new Set(allDiscovered.map(pipe => pipe.pipeName))
     return {
@@ -141,127 +134,6 @@ function refreshDiscoveredPipes(
         ),
       },
     }
-  })
-}
-
-// ---------------------------------------------------------------------------
-// Phase: Register message handlers on server
-// ---------------------------------------------------------------------------
-
-function registerMessageHandlers(
-  server: PipeServer,
-  pipeName: string,
-  machineId: string,
-  store: StoreApi,
-  handleIncomingPrompt: (content: string) => boolean,
-): void {
-  // Auto-reply pings for health checks
-  server.onMessage((msg: PipeMessage, reply) => {
-    if (msg.type === 'ping') reply({ type: 'pong' })
-  })
-
-  // Handle attach requests
-  server.onMessage((msg: PipeMessage, reply) => {
-    if (msg.type !== 'attach_request') return
-    const state = store.getState()
-    const currentPipeState = pt.getPipeIpc(state)
-    if (pt.isPipeControlled(currentPipeState)) {
-      reply({ type: 'attach_reject', data: 'Already controlled' })
-      return
-    }
-    // Allow LAN peers (different machineId) to attach regardless of role.
-    const isLanPeer = msg.meta?.machineId && msg.meta.machineId !== machineId
-    if (!isLanPeer && currentPipeState.role !== 'sub') {
-      reply({
-        type: 'attach_reject',
-        data: 'Only sub sessions can be attached.',
-      })
-      return
-    }
-    reply({ type: 'attach_accept' })
-
-    const clients = Array.from((server as any).clients as Set<any>)
-    const masterSocket = clients[clients.length - 1]
-    pp.setPipeRelay((relayMsg: any) => {
-      if (masterSocket && !masterSocket.destroyed) {
-        relayMsg.from = relayMsg.from ?? pipeName
-        relayMsg.ts = relayMsg.ts ?? new Date().toISOString()
-        masterSocket.write(JSON.stringify(relayMsg) + '\n')
-      }
-    })
-
-    store.setState((prev: any) => ({
-      ...prev,
-      pipeIpc: {
-        ...pt.getPipeIpc(prev),
-        role: 'sub',
-        displayRole: pt.getPipeDisplayRole(pt.getPipeIpc(prev)),
-        attachedBy: msg.from ?? 'unknown',
-      },
-    }))
-  })
-
-  // Handle prompts from master
-  server.onMessage((msg: PipeMessage, reply) => {
-    if (msg.type === 'prompt' && msg.data) {
-      const accepted = handleIncomingPrompt(msg.data)
-      if (accepted) {
-        reply({ type: 'prompt_ack', data: 'accepted' })
-      } else {
-        reply({
-          type: 'error',
-          data: 'Slave is busy and could not accept the prompt.',
-        })
-      }
-    }
-  })
-
-  // Handle permission decisions from master
-  server.onMessage((msg: PipeMessage, _reply) => {
-    if (msg.type !== 'permission_response' && msg.type !== 'permission_cancel')
-      return
-    const { resolvePipePermissionResponse, cancelPipePermissionRequest } = pp
-
-    try {
-      const payload = msg.data ? JSON.parse(msg.data) : undefined
-      if (!payload?.requestId) return
-      if (msg.type === 'permission_response') {
-        resolvePipePermissionResponse(payload)
-      } else {
-        cancelPipePermissionRequest(payload.requestId, payload.reason)
-      }
-    } catch {
-      // Malformed — ignore
-    }
-  })
-
-  // Handle relay mute/unmute from master
-  server.onMessage((msg: PipeMessage, _reply) => {
-    if (msg.type === 'relay_mute') {
-      pp.setRelayMuted(true)
-    } else if (msg.type === 'relay_unmute') {
-      pp.setRelayMuted(false)
-    }
-  })
-
-  // Handle detach
-  server.onMessage((msg: PipeMessage, _reply) => {
-    if (msg.type !== 'detach') return
-    const { clearPendingPipePermissions } = pp
-    clearPendingPipePermissions('Pipe detached before permission was resolved.')
-    pp.setPipeRelay(null)
-    store.setState((prev: any) => ({
-      ...prev,
-      pipeIpc: (() => {
-        const pipeIpc = pt.getPipeIpc(prev)
-        const nextRole = pipeIpc.subIndex != null ? 'sub' : 'main'
-        const nextPipeState = { ...pipeIpc, role: nextRole, attachedBy: null }
-        return {
-          ...nextPipeState,
-          displayRole: pt.getPipeDisplayRole(nextPipeState as PipeIpcState),
-        }
-      })(),
-    }))
   })
 }
 
@@ -332,7 +204,7 @@ function runMainHeartbeat(
               resolve(false)
             }, 3000)
 
-            client.onMessage((msg: any) => {
+            client.onMessage(msg => {
               if (msg.type === 'attach_accept') {
                 clearTimeout(timeout)
                 resolve(true)
@@ -356,7 +228,7 @@ function runMainHeartbeat(
               removeDeadSlave(target.pipeName, store)
             })
 
-            store.setState((prev: any) => ({
+            store.setState(prev => ({
               ...prev,
               pipeIpc: {
                 ...pt.getPipeIpc(prev),
@@ -404,7 +276,7 @@ function runMainHeartbeat(
 function runSubHeartbeat(
   pipeName: string,
   machineId: string,
-  entry: any,
+  entry: pr.PipeRegistryEntry,
   store: StoreApi,
   disposed: { current: boolean },
 ): void {
@@ -421,7 +293,7 @@ function runSubHeartbeat(
           await pr.revertToIndependent(pipeName)
         }
 
-        store.setState((prev: any) => ({
+        store.setState(prev => ({
           ...prev,
           pipeIpc: {
             ...pt.getPipeIpc(prev),
@@ -529,7 +401,7 @@ export function usePipeIpc({
         }
 
         // Update store
-        store.setState((prev: any) => ({
+        store.setState(prev => ({
           ...prev,
           pipeIpc: {
             ...pt.getPipeIpc(prev),
@@ -545,12 +417,17 @@ export function usePipeIpc({
         }))
 
         // --- Phase 4: Message handlers ---
-        registerMessageHandlers(
-          server,
-          pipeName,
-          machId,
-          store,
-          handleIncomingPrompt,
+        server.onMessage(
+          createPipeMessageHandler({
+            machineId: machId,
+            read: () => pt.getPipeIpc(store.getState()),
+            update: transform =>
+              store.setState(prev => ({
+                ...prev,
+                pipeIpc: transform(pt.getPipeIpc(prev)),
+              })),
+            handleIncomingPrompt,
+          }),
         )
 
         // --- Phase 5: Heartbeat ---

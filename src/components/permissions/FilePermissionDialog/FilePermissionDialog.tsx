@@ -1,5 +1,6 @@
-import { relative } from 'path';
-import React, { useMemo } from 'react';
+import { relative } from 'node:path';
+import type React from 'react';
+import { useMemo } from 'react';
 import { useDiffInIDE } from '../../../hooks/useDiffInIDE.js';
 import { Box, Text } from '@anthropic/ink';
 import type { ToolUseContext } from '../../../Tool.js';
