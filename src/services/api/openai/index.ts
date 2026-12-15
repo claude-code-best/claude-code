@@ -3,6 +3,7 @@ import type {
   BetaMessage,
   BetaUsage,
 } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
+import type { BetaRawMessageStreamEvent } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
 import type { SystemPrompt } from '../../../utils/systemPromptType.js'
 import type {
   Message,
@@ -64,9 +65,18 @@ import type { Options } from '../claude.js'
 import { randomUUID } from 'crypto'
 import {
   createAssistantAPIErrorMessage,
+  createSystemAPIErrorMessage,
   createUserMessage,
   normalizeContentFromAPI,
 } from '../../../utils/messages.js'
+import { sleep } from '../../../utils/sleep.js'
+import { APIUserAbortError } from '@anthropic-ai/sdk'
+import type { APIError } from '@anthropic-ai/sdk'
+import {
+  getOpenAIMaxRetries,
+  getOpenAIRetryDelayMs,
+  isRetryableOpenAIError,
+} from './retry.js'
 import type { SDKAssistantMessageError } from '../../../entrypoints/agentSdkTypes.js'
 import {
   isSearchExtraToolsEnabled,
@@ -369,44 +379,72 @@ export async function* queryModelOpenAI(
 
     // 11. Call OpenAI API with streaming. ChatGPT subscription auth uses the
     // Codex Responses backend; API-key/OpenAI-compatible auth keeps the
-    // existing Chat Completions adapter.
-    const adaptedStream = useChatGPTResponses
-      ? adaptResponsesStreamToAnthropic(
-          await createChatGPTResponsesStream({
-            request: buildResponsesRequest({
-              model: openaiModel,
-              messages: openaiMessages,
-              tools: openaiTools,
-              toolChoice: openaiToolChoice,
-              reasoningEffort,
-              promptCacheKey: sessionPromptCacheKey,
-            }),
-            signal,
-            fetchOverride: options.fetchOverride as unknown as typeof fetch,
-          }),
-          openaiModel,
+    // existing Chat Completions adapter. Transient failures (429, 5xx,
+    // connection drops, gateway outage messages) are retried here because
+    // this path returns before withRetry and creates the SDK client with
+    // maxRetries: 0.
+    const maxRetries = getOpenAIMaxRetries()
+    let adaptedStream: AsyncIterable<BetaRawMessageStreamEvent>
+    for (let attempt = 1; ; attempt++) {
+      try {
+        adaptedStream = useChatGPTResponses
+          ? adaptResponsesStreamToAnthropic(
+              await createChatGPTResponsesStream({
+                request: buildResponsesRequest({
+                  model: openaiModel,
+                  messages: openaiMessages,
+                  tools: openaiTools,
+                  toolChoice: openaiToolChoice,
+                  reasoningEffort,
+                  promptCacheKey: sessionPromptCacheKey,
+                }),
+                signal,
+                fetchOverride: options.fetchOverride as unknown as typeof fetch,
+              }),
+              openaiModel,
+            )
+          : adaptOpenAIStreamToAnthropic(
+              await getOpenAIClient({
+                maxRetries: 0,
+                fetchOverride: options.fetchOverride as unknown as typeof fetch,
+                source: options.querySource,
+              }).chat.completions.create(
+                buildOpenAIRequestBody({
+                  model: openaiModel,
+                  messages: openaiMessages,
+                  tools: openaiTools,
+                  toolChoice: openaiToolChoice,
+                  enableThinking,
+                  maxTokens,
+                  temperatureOverride: options.temperatureOverride,
+                  promptCacheKey,
+                }),
+                { signal },
+              ),
+              openaiModel,
+              { includeCacheWriteTokens: useOfficialOpenAICache },
+            )
+        break
+      } catch (error) {
+        if (
+          attempt > maxRetries ||
+          signal.aborted ||
+          !isRetryableOpenAIError(error)
+        ) {
+          throw error
+        }
+        const delayMs = getOpenAIRetryDelayMs(attempt, error)
+        yield createSystemAPIErrorMessage(
+          error as unknown as APIError,
+          delayMs,
+          attempt,
+          maxRetries,
         )
-      : adaptOpenAIStreamToAnthropic(
-          await getOpenAIClient({
-            maxRetries: 0,
-            fetchOverride: options.fetchOverride as unknown as typeof fetch,
-            source: options.querySource,
-          }).chat.completions.create(
-            buildOpenAIRequestBody({
-              model: openaiModel,
-              messages: openaiMessages,
-              tools: openaiTools,
-              toolChoice: openaiToolChoice,
-              enableThinking,
-              maxTokens,
-              temperatureOverride: options.temperatureOverride,
-              promptCacheKey,
-            }),
-            { signal },
-          ),
-          openaiModel,
-          { includeCacheWriteTokens: useOfficialOpenAICache },
-        )
+        await sleep(delayMs, signal, {
+          abortError: () => new APIUserAbortError(),
+        })
+      }
+    }
 
     // 12. Convert OpenAI stream to Anthropic events, then process into
     //     AssistantMessage + StreamEvent (matching the Anthropic path behavior)

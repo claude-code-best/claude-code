@@ -130,9 +130,12 @@ async function* eventStream(events: BetaRawMessageStreamEvent[]) {
 async function runQueryModel(
   events: BetaRawMessageStreamEvent[],
   envOverrides: Record<string, string | undefined> = {},
+  createFailures: Error[] = [],
 ) {
   // Wire events into the mocked stream adapter
   _nextEvents = events
+  _pendingCreateFailures = [...createFailures]
+  _createCallCount = 0
   // Save + apply env overrides
   const saved: Record<string, string | undefined> = {}
   for (const [k, v] of Object.entries(envOverrides)) {
@@ -200,6 +203,8 @@ let _searchExtraToolsEnabled = false
 
 /** Captured arguments from the last chat.completions.create() call */
 let _lastCreateArgs: Record<string, any> | null = null
+let _pendingCreateFailures: Error[] = []
+let _createCallCount = 0
 
 mock.module('@ant/model-provider', () => ({
   resolveOpenAIModel: (m: string) => m,
@@ -270,6 +275,9 @@ mock.module('../client.js', () => ({
       completions: {
         create: async (args: Record<string, any>) => {
           _lastCreateArgs = args
+          _createCallCount++
+          const failure = _pendingCreateFailures.shift()
+          if (failure) throw failure
           return { [Symbol.asyncIterator]: async function* () {} }
         },
       },
@@ -330,6 +338,21 @@ mock.module('../../../../utils/messages.js', () => ({
       apiError: opts.apiError,
     },
     uuid: 'error-uuid',
+    timestamp: new Date().toISOString(),
+  }),
+  createSystemAPIErrorMessage: (
+    error: any,
+    retryInMs: number,
+    retryAttempt: number,
+    maxRetries: number,
+  ) => ({
+    type: 'system',
+    subtype: 'api_error',
+    error,
+    retryInMs,
+    retryAttempt,
+    maxRetries,
+    uuid: 'retry-uuid',
     timestamp: new Date().toISOString(),
   }),
 }))
@@ -698,5 +721,86 @@ describe('queryModelOpenAI — deferred MCP tool visibility', () => {
     } finally {
       _searchExtraToolsEnabled = false
     }
+  })
+})
+
+function makeHTTPError(
+  status: number,
+  message: string,
+  headers?: Record<string, string>,
+): Error {
+  const error = new Error(message) as Error & {
+    status?: number
+    headers?: Headers
+  }
+  error.name = 'APIError'
+  error.status = status
+  if (headers) error.headers = new Headers(headers)
+  return error
+}
+
+describe('queryModelOpenAI — transient failure retry', () => {
+  test('retries a 429 and succeeds on the next attempt', async () => {
+    _nextEvents = [
+      makeMessageStart(),
+      makeContentBlockStart(0, 'text'),
+      makeTextDelta(0, 'hello'),
+      makeContentBlockStop(0),
+      makeMessageDelta('end_turn', 5),
+      makeMessageStop(),
+    ]
+
+    const { assistantMessages, otherOutputs } = await runQueryModel(
+      _nextEvents,
+      {},
+      [makeHTTPError(429, 'Rate limit reached', { 'retry-after': '0' })],
+    )
+
+    expect(_createCallCount).toBe(2)
+    expect(otherOutputs).toHaveLength(1)
+    expect(otherOutputs[0].subtype).toBe('api_error')
+    expect(otherOutputs[0].retryAttempt).toBe(1)
+    expect(assistantMessages).toHaveLength(1)
+    expect(
+      ((assistantMessages[0]!.message as any).content[0] as any).text,
+    ).toBe('hello')
+  })
+
+  test('retries a 400 gateway outage message', async () => {
+    _nextEvents = [makeMessageStart(), makeMessageStop()]
+
+    const { otherOutputs } = await runQueryModel(_nextEvents, {}, [
+      makeHTTPError(400, 'service failure: upstream request failed'),
+    ])
+
+    expect(_createCallCount).toBe(2)
+    expect(otherOutputs).toHaveLength(1)
+  })
+
+  test('does not retry a permanent 400 error', async () => {
+    _nextEvents = [makeMessageStart(), makeMessageStop()]
+
+    const { assistantMessages, otherOutputs } = await runQueryModel(
+      _nextEvents,
+      {},
+      [makeHTTPError(400, 'invalid api key')],
+    )
+
+    expect(_createCallCount).toBe(1)
+    expect(otherOutputs).toHaveLength(0)
+    expect(assistantMessages).toHaveLength(1)
+    expect((assistantMessages[0]!.message as any).apiError).toBe('api_error')
+  })
+
+  test('aborted requests are not retried', async () => {
+    _nextEvents = [makeMessageStart(), makeMessageStop()]
+    const abort = Object.assign(new Error('Request was aborted.'), {
+      name: 'AbortError',
+    })
+
+    const { otherOutputs } = await runQueryModel(_nextEvents, {}, [abort])
+
+    expect(_createCallCount).toBe(1)
+    expect(otherOutputs).toHaveLength(0)
   })
 })
