@@ -498,9 +498,12 @@ export async function createChatGPTResponsesStream(params: {
   )
   if (!response.ok) {
     const text = await response.text().catch(() => '')
-    throw new Error(
+    const error = new Error(
       `ChatGPT Responses API request failed (${response.status})${text ? `: ${text.slice(0, 500)}` : ''}`,
-    )
+    ) as Error & { status?: number; headers?: Headers }
+    error.status = response.status
+    error.headers = response.headers
+    throw error
   }
   return parseSSE(response)
 }

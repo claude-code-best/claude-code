@@ -91,6 +91,12 @@ describe('isRetryableOpenAIError', () => {
     expect(isRetryableOpenAIError(httpError(400, 'insufficient_quota'))).toBe(
       false,
     )
+    expect(
+      isRetryableOpenAIError(
+        httpError(401, 'service failure: authentication rejected'),
+      ),
+    ).toBe(false)
+    expect(isRetryableOpenAIError(httpError(403, 'forbidden'))).toBe(false)
   })
 
   test('never retries aborts', () => {
@@ -122,6 +128,19 @@ describe('getOpenAIRetryDelayMs', () => {
     expect(
       getOpenAIRetryDelayMs(1, httpError(429, 'x', { 'retry-after': '3' })),
     ).toBe(3000)
+    const inFiveSeconds = new Date(Date.now() + 5_000).toUTCString()
+    const dateDelay = getOpenAIRetryDelayMs(
+      1,
+      httpError(429, 'x', { 'retry-after': inFiveSeconds }),
+    )
+    expect(dateDelay).toBeGreaterThan(4_000)
+    expect(dateDelay).toBeLessThanOrEqual(5_000)
+  })
+
+  test('caps server-provided delays', () => {
+    expect(
+      getOpenAIRetryDelayMs(1, httpError(429, 'x', { 'retry-after': '3600' })),
+    ).toBe(32_000)
   })
 
   test('backs off exponentially with jitter and caps the base delay', () => {
@@ -129,11 +148,11 @@ describe('getOpenAIRetryDelayMs', () => {
     const second = getOpenAIRetryDelayMs(2)
     const capped = getOpenAIRetryDelayMs(20)
 
-    expect(first).toBeGreaterThanOrEqual(500)
-    expect(first).toBeLessThanOrEqual(750)
-    expect(second).toBeGreaterThanOrEqual(1000)
-    expect(second).toBeLessThanOrEqual(1500)
-    expect(capped).toBeGreaterThanOrEqual(32_000)
-    expect(capped).toBeLessThanOrEqual(48_000)
+    expect(first).toBeGreaterThanOrEqual(250)
+    expect(first).toBeLessThanOrEqual(500)
+    expect(second).toBeGreaterThanOrEqual(500)
+    expect(second).toBeLessThanOrEqual(1000)
+    expect(capped).toBeGreaterThanOrEqual(16_000)
+    expect(capped).toBeLessThanOrEqual(32_000)
   })
 })

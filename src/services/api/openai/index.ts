@@ -377,17 +377,43 @@ export async function* queryModelOpenAI(
       `[OpenAI] Calling model=${openaiModel}, messages=${openaiMessages.length}, tools=${openaiTools.length}, thinking=${enableThinking}${promptCacheKey ? `, prompt_cache_key=${promptCacheKey}` : ''}`,
     )
 
+    const maxRetries = getOpenAIMaxRetries()
+    let contentBlocks: Record<number, Record<string, unknown>> = {}
+    let collectedMessages: AssistantMessage[] = []
+    let partialMessage: BetaMessage | null = null
+    let stopReason: string | null = null
+    let usage = {
+      input_tokens: 0,
+      output_tokens: 0,
+      cache_creation_input_tokens: 0,
+      cache_read_input_tokens: 0,
+    }
+    let ttftMs = 0
+    let start = Date.now()
+
     // 11. Call OpenAI API with streaming. ChatGPT subscription auth uses the
     // Codex Responses backend; API-key/OpenAI-compatible auth keeps the
     // existing Chat Completions adapter. Transient failures (429, 5xx,
-    // connection drops, gateway outage messages) are retried here because
-    // this path returns before withRetry and creates the SDK client with
-    // maxRetries: 0.
-    const maxRetries = getOpenAIMaxRetries()
-    let adaptedStream: AsyncIterable<BetaRawMessageStreamEvent>
+    // connection drops, gateway outage messages, a stream that breaks off
+    // mid-response) are retried here because this path returns before
+    // withRetry and creates the SDK client with maxRetries: 0. Each attempt
+    // starts from empty accumulators so a failed attempt's partial content is
+    // never merged into the result.
     for (let attempt = 1; ; attempt++) {
+      contentBlocks = {}
+      collectedMessages = []
+      partialMessage = null
+      stopReason = null
+      usage = {
+        input_tokens: 0,
+        output_tokens: 0,
+        cache_creation_input_tokens: 0,
+        cache_read_input_tokens: 0,
+      }
+      ttftMs = 0
+      start = Date.now()
       try {
-        adaptedStream = useChatGPTResponses
+        const adaptedStream = useChatGPTResponses
           ? adaptResponsesStreamToAnthropic(
               await createChatGPTResponsesStream({
                 request: buildResponsesRequest({
@@ -424,6 +450,135 @@ export async function* queryModelOpenAI(
               openaiModel,
               { includeCacheWriteTokens: useOfficialOpenAICache },
             )
+
+        // 12. Convert OpenAI stream to Anthropic events, then process into
+        //     AssistantMessage + StreamEvent (matching the Anthropic path
+        //     behavior). Consumption stays inside the retry boundary so a
+        //     mid-stream connection drop is retried too.
+        for await (const event of adaptedStream) {
+          switch (event.type) {
+            case 'message_start': {
+              partialMessage = event.message
+              ttftMs = Date.now() - start
+              if (event.message.usage) {
+                usage = {
+                  ...usage,
+                  ...(event.message.usage as unknown as typeof usage),
+                }
+              }
+              break
+            }
+            case 'content_block_start': {
+              const idx = event.index
+              const cb = event.content_block
+              if (cb.type === 'tool_use') {
+                contentBlocks[idx] = { ...cb, input: '' }
+              } else if (cb.type === 'text') {
+                contentBlocks[idx] = { ...cb, text: '' }
+              } else if (cb.type === 'thinking') {
+                contentBlocks[idx] = { ...cb, thinking: '', signature: '' }
+              } else {
+                contentBlocks[idx] = { ...cb }
+              }
+              break
+            }
+            case 'content_block_delta': {
+              const idx = event.index
+              const delta = event.delta
+              const block = contentBlocks[idx]
+              if (!block) break
+              if (delta.type === 'text_delta') {
+                block.text = ((block.text as string | undefined) || '') + delta.text
+              } else if (delta.type === 'input_json_delta') {
+                block.input =
+                  ((block.input as string | undefined) || '') + delta.partial_json
+              } else if (delta.type === 'thinking_delta') {
+                block.thinking =
+                  ((block.thinking as string | undefined) || '') + delta.thinking
+              } else if (delta.type === 'signature_delta') {
+                block.signature = delta.signature
+              }
+              break
+            }
+            case 'content_block_stop': {
+              // Block accumulation is complete; assembly happens at message_stop.
+              break
+            }
+            case 'message_delta': {
+              const deltaUsage = event.usage
+              if (deltaUsage) {
+                usage = updateOpenAIUsage(
+                  usage,
+                  deltaUsage as unknown as Parameters<typeof updateOpenAIUsage>[1],
+                )
+              }
+              if (event.delta.stop_reason != null) {
+                stopReason = event.delta.stop_reason
+              }
+              break
+            }
+            case 'message_stop': {
+              // Assemble ONE AssistantMessage with ALL content blocks, matching the
+              // Anthropic SDK path. Real usage (input + output tokens) is available
+              // here and injected so tokenCountWithEstimation() can read it.
+              if (partialMessage) {
+                for (const output of assembleFinalAssistantOutputs({
+                  partialMessage,
+                  contentBlocks,
+                  tools,
+                  agentId: options.agentId,
+                  usage,
+                  stopReason,
+                  maxTokens,
+                })) {
+                  if (output.type === 'assistant') {
+                    collectedMessages.push(output)
+                  }
+                  yield output
+                }
+                // Reset partialMessage so the post-loop safety fallback does not
+                // yield a second identical AssistantMessage.
+                partialMessage = null
+              }
+              // Track cost and token usage
+              if (usage.input_tokens + usage.output_tokens > 0) {
+                const costUSD = calculateUSDCost(
+                  openaiModel,
+                  usage as unknown as BetaUsage,
+                )
+                addToTotalSessionCost(
+                  costUSD,
+                  usage as unknown as BetaUsage,
+                  options.model,
+                )
+              }
+              break
+            }
+          }
+
+          // Also yield as StreamEvent for real-time display (matching Anthropic path)
+          yield {
+            type: 'stream_event',
+            event,
+            ...(event.type === 'message_start' ? { ttftMs } : undefined),
+          } as StreamEvent
+        }
+
+        // Safety: if the stream ended without message_stop, assemble and
+        // yield whatever we have.
+        if (partialMessage) {
+          for (const output of assembleFinalAssistantOutputs({
+            partialMessage,
+            contentBlocks,
+            tools,
+            agentId: options.agentId,
+            usage,
+            stopReason,
+            maxTokens,
+          })) {
+            yield output
+          }
+        }
         break
       } catch (error) {
         if (
@@ -446,132 +601,6 @@ export async function* queryModelOpenAI(
       }
     }
 
-    // 12. Convert OpenAI stream to Anthropic events, then process into
-    //     AssistantMessage + StreamEvent (matching the Anthropic path behavior)
-
-    // Accumulate content blocks and usage, same as the Anthropic path in claude.ts
-    const contentBlocks: Record<number, Record<string, unknown>> = {}
-    const collectedMessages: AssistantMessage[] = []
-    let partialMessage: BetaMessage | null = null
-    let stopReason: string | null = null
-    let usage = {
-      input_tokens: 0,
-      output_tokens: 0,
-      cache_creation_input_tokens: 0,
-      cache_read_input_tokens: 0,
-    }
-    let ttftMs = 0
-    const start = Date.now()
-
-    for await (const event of adaptedStream) {
-      switch (event.type) {
-        case 'message_start': {
-          partialMessage = event.message
-          ttftMs = Date.now() - start
-          if (event.message.usage) {
-            usage = {
-              ...usage,
-              ...(event.message.usage as unknown as typeof usage),
-            }
-          }
-          break
-        }
-        case 'content_block_start': {
-          const idx = event.index
-          const cb = event.content_block
-          if (cb.type === 'tool_use') {
-            contentBlocks[idx] = { ...cb, input: '' }
-          } else if (cb.type === 'text') {
-            contentBlocks[idx] = { ...cb, text: '' }
-          } else if (cb.type === 'thinking') {
-            contentBlocks[idx] = { ...cb, thinking: '', signature: '' }
-          } else {
-            contentBlocks[idx] = { ...cb }
-          }
-          break
-        }
-        case 'content_block_delta': {
-          const idx = event.index
-          const delta = event.delta
-          const block = contentBlocks[idx]
-          if (!block) break
-          if (delta.type === 'text_delta') {
-            block.text = ((block.text as string | undefined) || '') + delta.text
-          } else if (delta.type === 'input_json_delta') {
-            block.input =
-              ((block.input as string | undefined) || '') + delta.partial_json
-          } else if (delta.type === 'thinking_delta') {
-            block.thinking =
-              ((block.thinking as string | undefined) || '') + delta.thinking
-          } else if (delta.type === 'signature_delta') {
-            block.signature = delta.signature
-          }
-          break
-        }
-        case 'content_block_stop': {
-          // Block accumulation is complete; assembly happens at message_stop.
-          break
-        }
-        case 'message_delta': {
-          const deltaUsage = event.usage
-          if (deltaUsage) {
-            usage = updateOpenAIUsage(
-              usage,
-              deltaUsage as unknown as Parameters<typeof updateOpenAIUsage>[1],
-            )
-          }
-          if (event.delta.stop_reason != null) {
-            stopReason = event.delta.stop_reason
-          }
-          break
-        }
-        case 'message_stop': {
-          // Assemble ONE AssistantMessage with ALL content blocks, matching the
-          // Anthropic SDK path. Real usage (input + output tokens) is available
-          // here and injected so tokenCountWithEstimation() can read it.
-          if (partialMessage) {
-            for (const output of assembleFinalAssistantOutputs({
-              partialMessage,
-              contentBlocks,
-              tools,
-              agentId: options.agentId,
-              usage,
-              stopReason,
-              maxTokens,
-            })) {
-              if (output.type === 'assistant') {
-                collectedMessages.push(output)
-              }
-              yield output
-            }
-            // Reset partialMessage so the post-loop safety fallback does not
-            // yield a second identical AssistantMessage.
-            partialMessage = null
-          }
-          // Track cost and token usage
-          if (usage.input_tokens + usage.output_tokens > 0) {
-            const costUSD = calculateUSDCost(
-              openaiModel,
-              usage as unknown as BetaUsage,
-            )
-            addToTotalSessionCost(
-              costUSD,
-              usage as unknown as BetaUsage,
-              options.model,
-            )
-          }
-          break
-        }
-      }
-
-      // Also yield as StreamEvent for real-time display (matching Anthropic path)
-      yield {
-        type: 'stream_event',
-        event,
-        ...(event.type === 'message_start' ? { ttftMs } : undefined),
-      } as StreamEvent
-    }
-
     // Record LLM observation in Langfuse (no-op if not configured)
     recordLLMObservation(options.langfuseTrace ?? null, {
       model: openaiModel,
@@ -590,21 +619,6 @@ export async function* queryModelOpenAI(
       tools: convertToolsToLangfuse(toolSchemas as unknown[]),
       ...(enableThinking && { thinking: { type: 'enabled' } }),
     })
-
-    // Safety: if stream ended without message_stop, assemble and yield whatever we have
-    if (partialMessage) {
-      for (const output of assembleFinalAssistantOutputs({
-        partialMessage,
-        contentBlocks,
-        tools,
-        agentId: options.agentId,
-        usage,
-        stopReason,
-        maxTokens,
-      })) {
-        yield output
-      }
-    }
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error)
     logForDebugging(`[OpenAI] Error: ${errorMessage}`, { level: 'error' })

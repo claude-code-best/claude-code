@@ -33,6 +33,9 @@ const TRANSIENT_MESSAGE_PATTERNS = [
   /connection (?:error|reset|closed)/i,
   /fetch failed/i,
   /\btimed? ?out\b/i,
+  /\bterminated\b/i,
+  /other side closed/i,
+  /econnreset|epipe/i,
 ]
 
 export function getOpenAIMaxRetries(
@@ -69,6 +72,11 @@ export function isRetryableOpenAIError(error: unknown): boolean {
   const status = errorStatus(error)
   if (status === 408 || status === 409 || status === 429) return true
   if (status !== undefined && status >= 500) return true
+  // Other 4xx responses are permanent; 400 falls through because gateways use
+  // it for the upstream-outage messages below.
+  if (status !== undefined && status >= 400 && status < 500 && status !== 400) {
+    return false
+  }
 
   if (name === 'APIConnectionError' || name === 'APIConnectionTimeoutError') {
     return true
@@ -96,6 +104,8 @@ export function getOpenAIRetryAfterMs(error: unknown): number | null {
   if (retryAfter) {
     const seconds = Number.parseFloat(retryAfter)
     if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000
+    const dateMs = Date.parse(retryAfter)
+    if (Number.isFinite(dateMs)) return Math.max(0, dateMs - Date.now())
   }
 
   return null
@@ -107,11 +117,11 @@ export function getOpenAIRetryDelayMs(
   maxDelayMs: number = OPENAI_MAX_DELAY_MS,
 ): number {
   const retryAfterMs = error ? getOpenAIRetryAfterMs(error) : null
-  if (retryAfterMs !== null) return retryAfterMs
+  if (retryAfterMs !== null) return Math.min(retryAfterMs, maxDelayMs)
 
   const baseDelay = Math.min(
     OPENAI_BASE_DELAY_MS * 2 ** (attempt - 1),
     maxDelayMs,
   )
-  return baseDelay + Math.random() * 0.5 * baseDelay
+  return baseDelay * (0.5 + Math.random() * 0.5)
 }
