@@ -3344,6 +3344,11 @@ export function handleMessageFromStream(
     // from deferredMessages to messages in the same batch, making the
     // transition from streaming text → final message atomic (no gap, no duplication).
     onStreamingText?.(() => null)
+    // A retry notice discards the failed attempt; drop its half-streamed tool
+    // previews as well instead of waiting for the next message_stop.
+    if (message.type === 'system' && message.subtype === 'api_error') {
+      onStreamingToolUses(() => [])
+    }
     onMessage(message as Message)
     return
   }

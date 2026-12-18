@@ -196,34 +196,41 @@ export function buildResponsesRequest(params: {
   }
 }
 
-async function* parseSSE(
+export async function* parseSSE(
   response: Response,
 ): AsyncGenerator<Record<string, unknown>, void> {
   if (!response.body) throw new Error('ChatGPT response did not include a body')
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
-  while (true) {
-    const { done, value } = await reader.read()
-    if (done) break
-    buffer += decoder.decode(value, { stream: true })
-    let splitAt = buffer.indexOf('\n\n')
-    while (splitAt >= 0) {
-      const frame = buffer.slice(0, splitAt)
-      buffer = buffer.slice(splitAt + 2)
-      const data = frame
-        .split(/\r?\n/)
-        .filter(line => line.startsWith('data:'))
-        .map(line => line.slice(5).trimStart())
-        .join('\n')
-      if (data && data !== '[DONE]') {
-        const parsed = JSON.parse(data) as unknown
-        if (parsed && typeof parsed === 'object') {
-          yield parsed as Record<string, unknown>
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      let splitAt = buffer.indexOf('\n\n')
+      while (splitAt >= 0) {
+        const frame = buffer.slice(0, splitAt)
+        buffer = buffer.slice(splitAt + 2)
+        const data = frame
+          .split(/\r?\n/)
+          .filter(line => line.startsWith('data:'))
+          .map(line => line.slice(5).trimStart())
+          .join('\n')
+        if (data && data !== '[DONE]') {
+          const parsed = JSON.parse(data) as unknown
+          if (parsed && typeof parsed === 'object') {
+            yield parsed as Record<string, unknown>
+          }
         }
+        splitAt = buffer.indexOf('\n\n')
       }
-      splitAt = buffer.indexOf('\n\n')
     }
+  } finally {
+    // Callers such as adaptResponsesStreamToAnthropic stop iterating at a
+    // terminal frame; cancel the body so the connection is not left open.
+    await reader.cancel().catch(() => {})
+    reader.releaseLock()
   }
 }
 
@@ -270,6 +277,24 @@ export function extractUsage(
 function mapStopReason(response: Record<string, unknown> | undefined): string {
   if (response?.status === 'incomplete') return 'max_tokens'
   return 'end_turn'
+}
+
+// response.failed / response.error carry the failure code next to the message,
+// but no HTTP status. Keep the code on the thrown error so the retry classifier
+// can tell a transient server_error from a permanent invalid_request_error.
+function streamFailureError(
+  error: Record<string, unknown> | undefined,
+  fallbackMessage: string,
+): Error {
+  const failure = new Error(
+    String(error?.message ?? fallbackMessage),
+  ) as Error & {
+    code?: string
+    type?: string
+  }
+  if (typeof error?.code === 'string') failure.code = error.code
+  if (typeof error?.type === 'string') failure.type = error.type
+  return failure
 }
 
 export async function* adaptResponsesStreamToAnthropic(
@@ -432,14 +457,16 @@ export async function* adaptResponsesStreamToAnthropic(
     }
 
     if (type === 'response.error') {
-      const error = event.error as Record<string, unknown> | undefined
-      throw new Error(String(error?.message ?? 'ChatGPT Responses API error'))
+      throw streamFailureError(
+        event.error as Record<string, unknown> | undefined,
+        'ChatGPT Responses API error',
+      )
     }
 
     if (type === 'response.failed') {
       const response = event.response as Record<string, unknown> | undefined
       const error = response?.error as Record<string, unknown> | undefined
-      throw new Error(String(error?.message ?? 'ChatGPT Responses API failed'))
+      throw streamFailureError(error, 'ChatGPT Responses API failed')
     }
 
     if (type === 'response.completed' || type === 'response.incomplete') {
@@ -464,6 +491,7 @@ export async function* adaptResponsesStreamToAnthropic(
         usage: extractUsage(response),
       } as unknown as BetaRawMessageStreamEvent
       yield { type: 'message_stop' } as BetaRawMessageStreamEvent
+      return
     }
   }
 }
@@ -498,9 +526,12 @@ export async function createChatGPTResponsesStream(params: {
   )
   if (!response.ok) {
     const text = await response.text().catch(() => '')
-    throw new Error(
+    const error = new Error(
       `ChatGPT Responses API request failed (${response.status})${text ? `: ${text.slice(0, 500)}` : ''}`,
-    )
+    ) as Error & { status?: number; headers?: Headers }
+    error.status = response.status
+    error.headers = response.headers
+    throw error
   }
   return parseSSE(response)
 }
