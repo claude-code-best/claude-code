@@ -72,10 +72,16 @@ import {
 import { sleep } from '../../../utils/sleep.js'
 import { APIUserAbortError } from '@anthropic-ai/sdk'
 import type { APIError } from '@anthropic-ai/sdk'
+import { isEnvTruthy } from '../../../utils/envUtils.js'
 import {
-  getOpenAIMaxRetries,
+  describeRetryAfterTooLong,
+  describeRetryExhaustion,
+  getOpenAIRetryAfterMs,
+  getOpenAIRetryBudget,
   getOpenAIRetryDelayMs,
   isRetryableOpenAIError,
+  OPENAI_MAX_RETRY_AFTER_MS,
+  OpenAIStreamTruncatedError,
 } from './retry.js'
 import type { SDKAssistantMessageError } from '../../../entrypoints/agentSdkTypes.js'
 import {
@@ -377,7 +383,9 @@ export async function* queryModelOpenAI(
       `[OpenAI] Calling model=${openaiModel}, messages=${openaiMessages.length}, tools=${openaiTools.length}, thinking=${enableThinking}${promptCacheKey ? `, prompt_cache_key=${promptCacheKey}` : ''}`,
     )
 
-    const maxRetries = getOpenAIMaxRetries()
+    const allowPartialStream = isEnvTruthy(
+      process.env.OPENAI_COMPAT_ALLOW_PARTIAL_STREAM,
+    )
     let contentBlocks: Record<number, Record<string, unknown>> = {}
     let collectedMessages: AssistantMessage[] = []
     let partialMessage: BetaMessage | null = null
@@ -399,6 +407,7 @@ export async function* queryModelOpenAI(
     // withRetry and creates the SDK client with maxRetries: 0. Each attempt
     // starts from empty accumulators so a failed attempt's partial content is
     // never merged into the result.
+    const retryStartedAt = Date.now()
     for (let attempt = 1; ; attempt++) {
       contentBlocks = {}
       collectedMessages = []
@@ -412,6 +421,7 @@ export async function* queryModelOpenAI(
       }
       ttftMs = 0
       start = Date.now()
+      let streamCompleted = false
       try {
         const adaptedStream = useChatGPTResponses
           ? adaptResponsesStreamToAnthropic(
@@ -488,14 +498,41 @@ export async function* queryModelOpenAI(
               const block = contentBlocks[idx]
               if (!block) break
               if (delta.type === 'text_delta') {
-                block.text = ((block.text as string | undefined) || '') + delta.text
+                if (block.type !== 'text') {
+                  logForDebugging(
+                    `[OpenAI] Dropping text_delta for ${String(block.type)} block at index ${idx}`,
+                  )
+                  break
+                }
+                block.text =
+                  ((block.text as string | undefined) || '') + delta.text
               } else if (delta.type === 'input_json_delta') {
+                if (block.type !== 'tool_use') {
+                  logForDebugging(
+                    `[OpenAI] Dropping input_json_delta for ${String(block.type)} block at index ${idx}`,
+                  )
+                  break
+                }
                 block.input =
-                  ((block.input as string | undefined) || '') + delta.partial_json
+                  ((block.input as string | undefined) || '') +
+                  delta.partial_json
               } else if (delta.type === 'thinking_delta') {
+                if (block.type !== 'thinking') {
+                  logForDebugging(
+                    `[OpenAI] Dropping thinking_delta for ${String(block.type)} block at index ${idx}`,
+                  )
+                  break
+                }
                 block.thinking =
-                  ((block.thinking as string | undefined) || '') + delta.thinking
+                  ((block.thinking as string | undefined) || '') +
+                  delta.thinking
               } else if (delta.type === 'signature_delta') {
+                if (block.type !== 'thinking') {
+                  logForDebugging(
+                    `[OpenAI] Dropping signature_delta for ${String(block.type)} block at index ${idx}`,
+                  )
+                  break
+                }
                 block.signature = delta.signature
               }
               break
@@ -509,7 +546,9 @@ export async function* queryModelOpenAI(
               if (deltaUsage) {
                 usage = updateOpenAIUsage(
                   usage,
-                  deltaUsage as unknown as Parameters<typeof updateOpenAIUsage>[1],
+                  deltaUsage as unknown as Parameters<
+                    typeof updateOpenAIUsage
+                  >[1],
                 )
               }
               if (event.delta.stop_reason != null) {
@@ -552,6 +591,7 @@ export async function* queryModelOpenAI(
                   options.model,
                 )
               }
+              streamCompleted = true
               break
             }
           }
@@ -562,11 +602,21 @@ export async function* queryModelOpenAI(
             event,
             ...(event.type === 'message_start' ? { ttftMs } : undefined),
           } as StreamEvent
+
+          // message_stop is terminal: stop reading so a connection reset after
+          // it cannot trigger a retry that would publish a second answer.
+          if (streamCompleted) break
         }
 
-        // Safety: if the stream ended without message_stop, assemble and
-        // yield whatever we have.
+        // A stream that ends without message_stop never finished; retry it as
+        // a cut-off response instead of storing the partial text as complete.
+        // OPENAI_COMPAT_ALLOW_PARTIAL_STREAM=1 keeps the old behavior.
         if (partialMessage) {
+          if (!allowPartialStream) {
+            throw new OpenAIStreamTruncatedError(
+              'OpenAI stream ended before completion (no finish_reason)',
+            )
+          }
           for (const output of assembleFinalAssistantOutputs({
             partialMessage,
             contentBlocks,
@@ -581,19 +631,28 @@ export async function* queryModelOpenAI(
         }
         break
       } catch (error) {
-        if (
-          attempt > maxRetries ||
-          signal.aborted ||
-          !isRetryableOpenAIError(error)
-        ) {
+        if (signal.aborted || !isRetryableOpenAIError(error)) {
           throw error
         }
-        const delayMs = getOpenAIRetryDelayMs(attempt, error)
+
+        const budget = getOpenAIRetryBudget(error)
+        if (attempt > budget.maxRetries) {
+          throw describeRetryExhaustion(
+            error,
+            attempt,
+            Date.now() - retryStartedAt,
+          )
+        }
+        const retryAfterMs = getOpenAIRetryAfterMs(error)
+        if (retryAfterMs !== null && retryAfterMs > OPENAI_MAX_RETRY_AFTER_MS) {
+          throw describeRetryAfterTooLong(error, retryAfterMs)
+        }
+        const delayMs = getOpenAIRetryDelayMs(attempt, error, budget.maxDelayMs)
         yield createSystemAPIErrorMessage(
           error as unknown as APIError,
           delayMs,
           attempt,
-          maxRetries,
+          budget.maxRetries,
         )
         await sleep(delayMs, signal, {
           abortError: () => new APIUserAbortError(),

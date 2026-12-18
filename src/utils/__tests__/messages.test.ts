@@ -12,6 +12,7 @@ import {
   hasToolCallsInLastAssistantTurn,
   createAssistantMessage,
   createAssistantAPIErrorMessage,
+  createSystemAPIErrorMessage,
   createUserMessage,
   createUserInterruptionMessage,
   prepareUserContent,
@@ -32,7 +33,9 @@ import {
   buildMessageLookups,
   updateMessageLookupsIncremental,
   computeMessageStructureKey,
+  handleMessageFromStream,
 } from '../messages'
+import type { StreamingToolUse } from '../messages'
 import type {
   Message,
   AssistantMessage,
@@ -953,5 +956,50 @@ describe('computeMessageStructureKey + updateMessageLookupsIncremental: progress
     expect(arr).toHaveLength(1)
     expect(arr![0].uuid).toBe('00000000-0000-0000-0000-000000000002')
     expect((arr![0].data as BashProgress).elapsedTimeSeconds).toBe(4)
+  })
+})
+
+describe('handleMessageFromStream retry notice', () => {
+  test('clears streaming tool previews when an api_error notice arrives', () => {
+    let toolUses: StreamingToolUse[] = [
+      {
+        index: 0,
+        contentBlock: {
+          type: 'tool_use',
+          id: 'toolu_1',
+          name: 'bash',
+          input: {},
+        },
+        unparsedToolInput: '{"cmd":',
+      },
+    ]
+    let text: string | null = 'partial'
+    const seen: unknown[] = []
+    const notice = createSystemAPIErrorMessage(
+      new Error('Rate limit reached') as any,
+      500,
+      1,
+      5,
+    )
+
+    handleMessageFromStream(
+      notice,
+      message => seen.push(message),
+      () => {},
+      () => {},
+      f => {
+        toolUses = f(toolUses)
+      },
+      undefined,
+      undefined,
+      undefined,
+      f => {
+        text = f(text)
+      },
+    )
+
+    expect(toolUses).toEqual([])
+    expect(text).toBeNull()
+    expect(seen).toHaveLength(1)
   })
 })

@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test'
-import { buildResponsesRequest, extractUsage } from '../responsesAdapter.js'
+import {
+  adaptResponsesStreamToAnthropic,
+  buildResponsesRequest,
+  extractUsage,
+} from '../responsesAdapter.js'
+import { isRetryableOpenAIError } from '../retry.js'
 import { formatOpenAIPromptCacheKey } from '../openaiShared.js'
 import { calculateCacheHitRate } from '../../../../utils/cacheWarning.js'
 
@@ -165,5 +170,88 @@ describe('extractUsage (OpenAI Responses → Anthropic usage)', () => {
     expect(usage.cache_read_input_tokens).toBe(4_000)
     expect(usage.cache_creation_input_tokens).toBe(1_000)
     expect(usage.input_tokens).toBe(0)
+  })
+})
+
+describe('adaptResponsesStreamToAnthropic — stream failures', () => {
+  async function* from(list: Record<string, unknown>[]) {
+    for (const event of list) yield event
+  }
+
+  async function collectFailure(
+    events: Record<string, unknown>[],
+  ): Promise<unknown> {
+    try {
+      for await (const _ of adaptResponsesStreamToAnthropic(
+        from(events),
+        'gpt-5.5',
+      )) {
+        // drain
+      }
+    } catch (error) {
+      return error
+    }
+    return undefined
+  }
+
+  test('keeps the failure code from response.failed', async () => {
+    const failure = await collectFailure([
+      {
+        type: 'response.failed',
+        response: {
+          status: 'failed',
+          error: { code: 'server_error', message: 'boom' },
+        },
+      },
+    ])
+
+    expect((failure as Error).message).toBe('boom')
+    expect((failure as { code?: string }).code).toBe('server_error')
+    expect(isRetryableOpenAIError(failure)).toBe(true)
+  })
+
+  test('keeps the failure code from response.error', async () => {
+    const failure = await collectFailure([
+      {
+        type: 'response.error',
+        error: { code: 'invalid_request_error', message: 'bad input' },
+      },
+    ])
+
+    expect((failure as { code?: string }).code).toBe('invalid_request_error')
+    expect(isRetryableOpenAIError(failure)).toBe(false)
+  })
+
+  test('stops reading after response.completed', async () => {
+    const seen: string[] = []
+    async function* stream() {
+      yield {
+        type: 'response.output_text.delta',
+        delta: 'done',
+        output_index: 0,
+      }
+      yield {
+        type: 'response.completed',
+        response: {
+          status: 'completed',
+          usage: { input_tokens: 1, output_tokens: 1 },
+        },
+      }
+      seen.push('read past completed')
+      yield {
+        type: 'response.failed',
+        response: { status: 'failed', error: { message: 'late failure' } },
+      }
+    }
+
+    for await (const event of adaptResponsesStreamToAnthropic(
+      stream(),
+      'gpt-5.5',
+    )) {
+      seen.push(String((event as { type?: string }).type))
+    }
+
+    expect(seen.at(-1)).toBe('message_stop')
+    expect(seen).not.toContain('read past completed')
   })
 })

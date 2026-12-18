@@ -122,8 +122,20 @@ function makeMessageStop(): BetaRawMessageStreamEvent {
 }
 
 /** Async generator from a fixed array of events */
-async function* eventStream(events: BetaRawMessageStreamEvent[]) {
+async function* eventStream(
+  events: BetaRawMessageStreamEvent[],
+  failAfter?: Error | null,
+) {
   for (const e of events) yield e
+  if (failAfter) throw failAfter
+}
+
+/** Events for the current attempt: later attempts come from the queue, then _nextEvents */
+function nextAttemptEvents(): BetaRawMessageStreamEvent[] {
+  if (_pendingAttemptEvents.length > 0) {
+    return _pendingAttemptEvents.shift()!
+  }
+  return _nextEvents
 }
 
 /** Collect all outputs from queryModelOpenAI into typed buckets */
@@ -131,9 +143,13 @@ async function runQueryModel(
   events: BetaRawMessageStreamEvent[],
   envOverrides: Record<string, string | undefined> = {},
   createFailures: Error[] = [],
+  laterAttempts: BetaRawMessageStreamEvent[][] = [],
+  streamFailure: Error | null = null,
 ) {
   // Wire events into the mocked stream adapter
   _nextEvents = events
+  _pendingAttemptEvents = [events, ...laterAttempts]
+  _pendingStreamFailure = streamFailure
   _pendingCreateFailures = [...createFailures]
   _createCallCount = 0
   // Save + apply env overrides
@@ -199,6 +215,8 @@ async function runQueryModel(
 // We mock at module level. Bun's mock.module replaces the module for the
 // entire file, so we configure the stream per-test via a shared variable.
 let _nextEvents: BetaRawMessageStreamEvent[] = []
+let _pendingAttemptEvents: BetaRawMessageStreamEvent[][] = []
+let _pendingStreamFailure: Error | null = null
 let _searchExtraToolsEnabled = false
 
 /** Captured arguments from the last chat.completions.create() call */
@@ -209,7 +227,7 @@ let _createCallCount = 0
 mock.module('@ant/model-provider', () => ({
   resolveOpenAIModel: (m: string) => m,
   adaptOpenAIStreamToAnthropic: (_stream: any, _model: string) =>
-    eventStream(_nextEvents),
+    eventStream(nextAttemptEvents(), _pendingStreamFailure),
   anthropicMessagesToOpenAI: (messages: any[]) =>
     messages.map(msg => ({
       role: msg.message?.role ?? 'user',
@@ -287,7 +305,7 @@ mock.module('../client.js', () => ({
 
 mock.module('../streamAdapter.js', () => ({
   adaptOpenAIStreamToAnthropic: (_stream: any, _model: string) =>
-    eventStream(_nextEvents),
+    eventStream(nextAttemptEvents(), _pendingStreamFailure),
 }))
 
 mock.module('../modelMapping.js', () => ({
@@ -492,7 +510,9 @@ describe('queryModelOpenAI — stop_reason propagation', () => {
       // No message_delta / message_stop
     ]
 
-    const { assistantMessages } = await runQueryModel(_nextEvents)
+    const { assistantMessages } = await runQueryModel(_nextEvents, {
+      OPENAI_COMPAT_ALLOW_PARTIAL_STREAM: '1',
+    })
 
     // Safety fallback should yield the partial content
     expect(assistantMessages).toHaveLength(1)
@@ -609,7 +629,9 @@ describe('queryModelOpenAI — no duplicate AssistantMessage (partialMessage res
       // No content_block_stop, no message_delta, no message_stop
     ]
 
-    const { assistantMessages } = await runQueryModel(_nextEvents)
+    const { assistantMessages } = await runQueryModel(_nextEvents, {
+      OPENAI_COMPAT_ALLOW_PARTIAL_STREAM: '1',
+    })
 
     expect(assistantMessages).toHaveLength(1)
   })
@@ -802,5 +824,195 @@ describe('queryModelOpenAI — transient failure retry', () => {
 
     expect(_createCallCount).toBe(1)
     expect(otherOutputs).toHaveLength(0)
+  })
+})
+
+describe('queryModelOpenAI — truncated stream retry', () => {
+  const truncatedEvents: BetaRawMessageStreamEvent[] = [
+    makeMessageStart(),
+    makeContentBlockStart(0, 'text'),
+    makeTextDelta(0, 'half'),
+    makeContentBlockStop(0),
+  ]
+  const completeEvents: BetaRawMessageStreamEvent[] = [
+    makeMessageStart(),
+    makeContentBlockStart(0, 'text'),
+    makeTextDelta(0, 'full answer'),
+    makeContentBlockStop(0),
+    makeMessageDelta('end_turn', 5),
+    makeMessageStop(),
+  ]
+
+  test('retries a stream that ends without a finish_reason', async () => {
+    const { assistantMessages, otherOutputs } = await runQueryModel(
+      truncatedEvents,
+      { OPENAI_MAX_RETRIES: '2' },
+      [],
+      [completeEvents],
+    )
+
+    expect(_createCallCount).toBe(2)
+    expect(otherOutputs).toHaveLength(1)
+    expect(otherOutputs[0].subtype).toBe('api_error')
+    expect(assistantMessages).toHaveLength(1)
+    expect(
+      ((assistantMessages[0]!.message as any).content[0] as any).text,
+    ).toBe('full answer')
+  })
+
+  test('reports the truncation once the budget is exhausted', async () => {
+    const { assistantMessages, otherOutputs } = await runQueryModel(
+      truncatedEvents,
+      { OPENAI_MAX_RETRIES: '0' },
+    )
+
+    expect(_createCallCount).toBe(1)
+    expect(otherOutputs).toHaveLength(0)
+    expect(assistantMessages).toHaveLength(1)
+    expect((assistantMessages[0]!.message as any).apiError).toBe('api_error')
+    expect(JSON.stringify(assistantMessages[0]!.message.content)).toContain(
+      'finish_reason',
+    )
+  })
+
+  test('OPENAI_COMPAT_ALLOW_PARTIAL_STREAM keeps the partial text', async () => {
+    const { assistantMessages, otherOutputs } = await runQueryModel(
+      truncatedEvents,
+      { OPENAI_COMPAT_ALLOW_PARTIAL_STREAM: '1' },
+    )
+
+    expect(_createCallCount).toBe(1)
+    expect(otherOutputs).toHaveLength(0)
+    expect(assistantMessages).toHaveLength(1)
+    expect(
+      ((assistantMessages[0]!.message as any).content[0] as any).text,
+    ).toBe('half')
+  })
+})
+
+describe('queryModelOpenAI — upstream capacity budget', () => {
+  test('gives repeated upstream saturation eight retries by default', async () => {
+    const failures = Array.from({ length: 9 }, () =>
+      makeHTTPError(400, 'service failure: upstream request failed', {
+        'retry-after': '0',
+      }),
+    )
+
+    const { assistantMessages, otherOutputs } = await runQueryModel(
+      [makeMessageStart(), makeMessageStop()],
+      { OPENAI_MAX_RETRIES: undefined, OPENAI_UPSTREAM_MAX_RETRIES: undefined },
+      failures,
+    )
+
+    expect(_createCallCount).toBe(9)
+    expect(otherOutputs).toHaveLength(8)
+    expect(otherOutputs[7].maxRetries).toBe(8)
+    expect(JSON.stringify(assistantMessages[0]!.message.content)).toContain(
+      'gave up after 9 attempts',
+    )
+  })
+
+  test('OPENAI_UPSTREAM_MAX_RETRIES tunes the capacity budget', async () => {
+    const failures = Array.from({ length: 3 }, () =>
+      makeHTTPError(400, 'all replicas at capacity', { 'retry-after': '0' }),
+    )
+
+    await runQueryModel(
+      [makeMessageStart(), makeMessageStop()],
+      { OPENAI_MAX_RETRIES: undefined, OPENAI_UPSTREAM_MAX_RETRIES: '2' },
+      failures,
+    )
+
+    expect(_createCallCount).toBe(3)
+  })
+
+  test('a plain 5xx keeps the five-retry budget', async () => {
+    const failures = Array.from({ length: 6 }, () =>
+      makeHTTPError(503, 'service unavailable', { 'retry-after': '0' }),
+    )
+
+    const { otherOutputs } = await runQueryModel(
+      [makeMessageStart(), makeMessageStop()],
+      { OPENAI_MAX_RETRIES: undefined, CLAUDE_CODE_MAX_RETRIES: undefined },
+      failures,
+    )
+
+    expect(_createCallCount).toBe(6)
+    expect(otherOutputs).toHaveLength(5)
+    expect(otherOutputs[4].maxRetries).toBe(5)
+  })
+
+  test('does not retry early when Retry-After exceeds the wait limit', async () => {
+    const { assistantMessages, otherOutputs } = await runQueryModel(
+      [makeMessageStart(), makeMessageStop()],
+      { OPENAI_MAX_RETRIES: undefined },
+      [makeHTTPError(429, 'Rate limit reached', { 'retry-after': '3600' })],
+    )
+
+    expect(_createCallCount).toBe(1)
+    expect(otherOutputs).toHaveLength(0)
+    expect(assistantMessages).toHaveLength(1)
+    expect(JSON.stringify(assistantMessages[0]!.message.content)).toContain(
+      '3600s',
+    )
+  })
+
+  test('waits for a long Retry-After that is within the limit', async () => {
+    const { otherOutputs } = await runQueryModel(
+      [makeMessageStart(), makeMessageStop()],
+      { OPENAI_MAX_RETRIES: undefined },
+      [makeHTTPError(429, 'Rate limit reached', { 'retry-after': '1' })],
+    )
+
+    expect(_createCallCount).toBe(2)
+    expect(otherOutputs).toHaveLength(1)
+    expect(otherOutputs[0].retryInMs).toBe(1000)
+  })
+})
+
+describe('queryModelOpenAI — stream completion guards', () => {
+  test('does not retry once message_stop has been published', async () => {
+    const events: BetaRawMessageStreamEvent[] = [
+      makeMessageStart(),
+      makeContentBlockStart(0, 'text'),
+      makeTextDelta(0, 'done'),
+      makeContentBlockStop(0),
+      makeMessageDelta('end_turn', 3),
+      makeMessageStop(),
+    ]
+    const reset = Object.assign(new Error('Connection error.'), {
+      name: 'APIConnectionError',
+    })
+
+    const { assistantMessages, otherOutputs } = await runQueryModel(
+      events,
+      {},
+      [],
+      [],
+      reset,
+    )
+
+    expect(_createCallCount).toBe(1)
+    expect(otherOutputs).toHaveLength(0)
+    expect(assistantMessages).toHaveLength(1)
+  })
+
+  test('drops a delta whose type does not match the open block', async () => {
+    const events: BetaRawMessageStreamEvent[] = [
+      makeMessageStart(),
+      makeContentBlockStart(0, 'text'),
+      makeTextDelta(0, 'ok'),
+      makeInputJsonDelta(0, '{"cmd":"ls"}'),
+      makeContentBlockStop(0),
+      makeMessageDelta('end_turn', 2),
+      makeMessageStop(),
+    ]
+
+    const { assistantMessages } = await runQueryModel(events)
+
+    const block = (assistantMessages[0]!.message as any).content[0]
+    expect(block.type).toBe('text')
+    expect(block.text).toBe('ok')
+    expect(block.input).toBeUndefined()
   })
 })
