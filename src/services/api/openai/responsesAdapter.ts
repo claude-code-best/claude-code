@@ -196,34 +196,41 @@ export function buildResponsesRequest(params: {
   }
 }
 
-async function* parseSSE(
+export async function* parseSSE(
   response: Response,
 ): AsyncGenerator<Record<string, unknown>, void> {
   if (!response.body) throw new Error('ChatGPT response did not include a body')
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
-  while (true) {
-    const { done, value } = await reader.read()
-    if (done) break
-    buffer += decoder.decode(value, { stream: true })
-    let splitAt = buffer.indexOf('\n\n')
-    while (splitAt >= 0) {
-      const frame = buffer.slice(0, splitAt)
-      buffer = buffer.slice(splitAt + 2)
-      const data = frame
-        .split(/\r?\n/)
-        .filter(line => line.startsWith('data:'))
-        .map(line => line.slice(5).trimStart())
-        .join('\n')
-      if (data && data !== '[DONE]') {
-        const parsed = JSON.parse(data) as unknown
-        if (parsed && typeof parsed === 'object') {
-          yield parsed as Record<string, unknown>
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      let splitAt = buffer.indexOf('\n\n')
+      while (splitAt >= 0) {
+        const frame = buffer.slice(0, splitAt)
+        buffer = buffer.slice(splitAt + 2)
+        const data = frame
+          .split(/\r?\n/)
+          .filter(line => line.startsWith('data:'))
+          .map(line => line.slice(5).trimStart())
+          .join('\n')
+        if (data && data !== '[DONE]') {
+          const parsed = JSON.parse(data) as unknown
+          if (parsed && typeof parsed === 'object') {
+            yield parsed as Record<string, unknown>
+          }
         }
+        splitAt = buffer.indexOf('\n\n')
       }
-      splitAt = buffer.indexOf('\n\n')
     }
+  } finally {
+    // Callers such as adaptResponsesStreamToAnthropic stop iterating at a
+    // terminal frame; cancel the body so the connection is not left open.
+    await reader.cancel().catch(() => {})
+    reader.releaseLock()
   }
 }
 

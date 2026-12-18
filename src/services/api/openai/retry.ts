@@ -85,6 +85,10 @@ const TRANSIENT_ERROR_CODES = new Set([
   'internal_error',
 ])
 
+// Structured codes that mean the upstream is saturated, so the longer
+// capacity budget applies even when the message text is generic.
+const UPSTREAM_CAPACITY_CODES = new Set(['overloaded', 'overloaded_error'])
+
 const HTTP_DATE_PATTERN =
   /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/
 
@@ -178,9 +182,22 @@ export function isRetryableOpenAIError(error: unknown): boolean {
   if (name === 'AbortError' || name === 'APIUserAbortError') return false
 
   const code = errorCode(error)
-  if (code !== undefined) {
-    if (PERMANENT_ERROR_CODES.has(code)) return false
-    if (TRANSIENT_ERROR_CODES.has(code)) return true
+  if (code !== undefined && PERMANENT_ERROR_CODES.has(code)) return false
+
+  // Other 4xx responses are permanent even when the payload code claims a
+  // transient failure; 400 falls through because gateways use it for the
+  // upstream-outage messages below.
+  const status = errorStatus(error)
+  if (
+    status !== undefined &&
+    status >= 400 &&
+    status < 500 &&
+    status !== 400 &&
+    status !== 408 &&
+    status !== 409 &&
+    status !== 429
+  ) {
+    return false
   }
 
   const message = error.message ?? ''
@@ -188,14 +205,10 @@ export function isRetryableOpenAIError(error: unknown): boolean {
     return false
   }
 
-  const status = errorStatus(error)
+  if (code !== undefined && TRANSIENT_ERROR_CODES.has(code)) return true
+
   if (status === 408 || status === 409 || status === 429) return true
   if (status !== undefined && status >= 500) return true
-  // Other 4xx responses are permanent; 400 falls through because gateways use
-  // it for the upstream-outage messages below.
-  if (status !== undefined && status >= 400 && status < 500 && status !== 400) {
-    return false
-  }
 
   if (name === 'APIConnectionError' || name === 'APIConnectionTimeoutError') {
     return true
@@ -208,6 +221,11 @@ export function isUpstreamCapacityError(error: unknown): boolean {
   if (!(error instanceof Error)) return false
   if (error instanceof OpenAIStreamTruncatedError) return true
 
+  const code = errorCode(error)
+  if (code !== undefined) {
+    if (PERMANENT_ERROR_CODES.has(code)) return false
+    if (UPSTREAM_CAPACITY_CODES.has(code)) return true
+  }
   const name = errorName(error)
   const message = error.message ?? ''
   if (PERMANENT_ERROR_PATTERNS.some(pattern => pattern.test(message))) {

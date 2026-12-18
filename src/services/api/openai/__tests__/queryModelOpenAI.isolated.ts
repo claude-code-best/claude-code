@@ -1008,11 +1008,65 @@ describe('queryModelOpenAI — stream completion guards', () => {
       makeMessageStop(),
     ]
 
-    const { assistantMessages } = await runQueryModel(events)
+    const { assistantMessages, streamEvents } = await runQueryModel(events)
 
     const block = (assistantMessages[0]!.message as any).content[0]
     expect(block.type).toBe('text')
     expect(block.text).toBe('ok')
     expect(block.input).toBeUndefined()
+
+    const forwardedDeltas = streamEvents
+      .map(e => (e as any).event)
+      .filter(e => e?.type === 'content_block_delta')
+      .map(e => e.delta.type)
+    expect(forwardedDeltas).toEqual(['text_delta'])
+  })
+
+  test('an empty 200 stream fails instead of returning nothing', async () => {
+    const { assistantMessages, otherOutputs } = await runQueryModel([], {
+      OPENAI_MAX_RETRIES: '0',
+    })
+
+    expect(_createCallCount).toBe(1)
+    expect(otherOutputs).toHaveLength(0)
+    expect(assistantMessages).toHaveLength(1)
+    expect((assistantMessages[0]!.message as any).apiError).toBe('api_error')
+  })
+
+  test('retries an empty 200 stream that never emitted message_start', async () => {
+    const completeEvents: BetaRawMessageStreamEvent[] = [
+      makeMessageStart(),
+      makeContentBlockStart(0, 'text'),
+      makeTextDelta(0, 'full answer'),
+      makeContentBlockStop(0),
+      makeMessageDelta('end_turn', 5),
+      makeMessageStop(),
+    ]
+
+    const { assistantMessages, otherOutputs } = await runQueryModel(
+      [],
+      { OPENAI_MAX_RETRIES: '1' },
+      [],
+      [completeEvents],
+    )
+
+    expect(_createCallCount).toBe(2)
+    expect(otherOutputs).toHaveLength(1)
+    expect(otherOutputs[0].subtype).toBe('api_error')
+    expect(assistantMessages).toHaveLength(1)
+    expect(
+      ((assistantMessages[0]!.message as any).content[0] as any).text,
+    ).toBe('full answer')
+  })
+
+  test('a stream that reaches message_stop without a message_start is complete', async () => {
+    const { assistantMessages, otherOutputs } = await runQueryModel(
+      [makeMessageStop()],
+      { OPENAI_MAX_RETRIES: '2' },
+    )
+
+    expect(_createCallCount).toBe(1)
+    expect(otherOutputs).toHaveLength(0)
+    expect(assistantMessages).toHaveLength(0)
   })
 })

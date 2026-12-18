@@ -466,6 +466,7 @@ export async function* queryModelOpenAI(
         //     behavior). Consumption stays inside the retry boundary so a
         //     mid-stream connection drop is retried too.
         for await (const event of adaptedStream) {
+          let eventRejected = false
           switch (event.type) {
             case 'message_start': {
               partialMessage = event.message
@@ -496,12 +497,16 @@ export async function* queryModelOpenAI(
               const idx = event.index
               const delta = event.delta
               const block = contentBlocks[idx]
-              if (!block) break
+              if (!block) {
+                eventRejected = true
+                break
+              }
               if (delta.type === 'text_delta') {
                 if (block.type !== 'text') {
                   logForDebugging(
                     `[OpenAI] Dropping text_delta for ${String(block.type)} block at index ${idx}`,
                   )
+                  eventRejected = true
                   break
                 }
                 block.text =
@@ -511,6 +516,7 @@ export async function* queryModelOpenAI(
                   logForDebugging(
                     `[OpenAI] Dropping input_json_delta for ${String(block.type)} block at index ${idx}`,
                   )
+                  eventRejected = true
                   break
                 }
                 block.input =
@@ -521,6 +527,7 @@ export async function* queryModelOpenAI(
                   logForDebugging(
                     `[OpenAI] Dropping thinking_delta for ${String(block.type)} block at index ${idx}`,
                   )
+                  eventRejected = true
                   break
                 }
                 block.thinking =
@@ -531,6 +538,7 @@ export async function* queryModelOpenAI(
                   logForDebugging(
                     `[OpenAI] Dropping signature_delta for ${String(block.type)} block at index ${idx}`,
                   )
+                  eventRejected = true
                   break
                 }
                 block.signature = delta.signature
@@ -596,6 +604,9 @@ export async function* queryModelOpenAI(
             }
           }
 
+          // A delta rejected above must not reach display consumers either.
+          if (eventRejected) continue
+
           // Also yield as StreamEvent for real-time display (matching Anthropic path)
           yield {
             type: 'stream_event',
@@ -611,22 +622,24 @@ export async function* queryModelOpenAI(
         // A stream that ends without message_stop never finished; retry it as
         // a cut-off response instead of storing the partial text as complete.
         // OPENAI_COMPAT_ALLOW_PARTIAL_STREAM=1 keeps the old behavior.
-        if (partialMessage) {
+        if (!streamCompleted) {
           if (!allowPartialStream) {
             throw new OpenAIStreamTruncatedError(
               'OpenAI stream ended before completion (no finish_reason)',
             )
           }
-          for (const output of assembleFinalAssistantOutputs({
-            partialMessage,
-            contentBlocks,
-            tools,
-            agentId: options.agentId,
-            usage,
-            stopReason,
-            maxTokens,
-          })) {
-            yield output
+          if (partialMessage) {
+            for (const output of assembleFinalAssistantOutputs({
+              partialMessage,
+              contentBlocks,
+              tools,
+              agentId: options.agentId,
+              usage,
+              stopReason,
+              maxTokens,
+            })) {
+              yield output
+            }
           }
         }
         break

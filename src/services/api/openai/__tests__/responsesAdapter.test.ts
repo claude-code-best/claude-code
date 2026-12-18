@@ -3,6 +3,7 @@ import {
   adaptResponsesStreamToAnthropic,
   buildResponsesRequest,
   extractUsage,
+  parseSSE,
 } from '../responsesAdapter.js'
 import { isRetryableOpenAIError } from '../retry.js'
 import { formatOpenAIPromptCacheKey } from '../openaiShared.js'
@@ -253,5 +254,30 @@ describe('adaptResponsesStreamToAnthropic — stream failures', () => {
 
     expect(seen.at(-1)).toBe('message_stop')
     expect(seen).not.toContain('read past completed')
+  })
+
+  test('cancels the SSE body reader when iteration stops early', async () => {
+    let cancelled = false
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          new TextEncoder().encode(
+            'data: {"type":"response.completed","response":{"status":"completed"}}\n\n',
+          ),
+        )
+      },
+      cancel() {
+        cancelled = true
+      },
+    })
+
+    const frames: unknown[] = []
+    for await (const frame of parseSSE(new Response(body))) {
+      frames.push(frame)
+      break
+    }
+
+    expect(frames).toHaveLength(1)
+    expect(cancelled).toBe(true)
   })
 })

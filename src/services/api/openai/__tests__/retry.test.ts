@@ -97,6 +97,15 @@ describe('getOpenAIRetryBudget', () => {
     ).toBe(5)
   })
 
+  test('treats a structured overload code as upstream saturation', () => {
+    const budget = getOpenAIRetryBudget(
+      httpError(400, 'boom', undefined, 'overloaded_error'),
+      {},
+    )
+    expect(budget.capacity).toBe(true)
+    expect(budget.maxRetries).toBe(DEFAULT_OPENAI_UPSTREAM_MAX_RETRIES)
+  })
+
   test('an explicit OPENAI_MAX_RETRIES pins both tiers', () => {
     expect(
       getOpenAIRetryBudget(httpError(400, 'all replicas at capacity'), {
@@ -198,6 +207,16 @@ describe('isRetryableOpenAIError', () => {
     expect(
       isRetryableOpenAIError(
         httpError(400, 'Bad request', undefined, 'invalid_request_error'),
+      ),
+    ).toBe(false)
+    expect(
+      isRetryableOpenAIError(
+        httpError(401, 'Unauthorized', undefined, 'server_error'),
+      ),
+    ).toBe(false)
+    expect(
+      isRetryableOpenAIError(
+        httpError(403, 'forbidden', undefined, 'rate_limit_exceeded'),
       ),
     ).toBe(false)
   })
