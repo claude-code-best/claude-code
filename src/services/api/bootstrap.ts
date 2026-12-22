@@ -13,6 +13,8 @@ import { withOAuth401Retry } from '../../utils/http.js'
 import { lazySchema } from '../../utils/lazySchema.js'
 import { logError } from '../../utils/log.js'
 import { getAPIProvider } from '../../utils/model/providers.js'
+import type { ModelOption } from '../../utils/model/modelOptions.js'
+import { getSettingsForSource } from '../../utils/settings/settings.js'
 import { isEssentialTrafficOnly } from '../../utils/privacyLevel.js'
 import { getClaudeCodeUserAgent } from '../../utils/userAgent.js'
 
@@ -38,6 +40,66 @@ const bootstrapResponseSchema = lazySchema(() =>
 )
 
 type BootstrapResponse = z.infer<ReturnType<typeof bootstrapResponseSchema>>
+
+/**
+ * Seed the model picker from `modelPicker.options` in the user's
+ * settings.json. Used when the bootstrap API is unavailable (3P provider,
+ * missing auth, or essential-traffic-only) so custom model entries still
+ * reach the /model picker instead of silently never appearing.
+ */
+function loadSettingsModelPickerSeed(): ModelOption[] {
+  try {
+    const settings = getSettingsForSource('userSettings')
+    const rawOptions = (
+      settings as unknown as { modelPicker?: { options?: unknown[] } } | null
+    )?.modelPicker?.options
+    if (!Array.isArray(rawOptions)) return []
+    const seed: ModelOption[] = []
+    for (const entry of rawOptions as Array<Record<string, unknown>>) {
+      const model = entry?.model
+      const label = entry?.label
+      if (typeof model !== 'string' || !model) continue
+      seed.push({
+        value: model as ModelOption['value'],
+        label: typeof label === 'string' && label ? label : model,
+        description:
+          typeof entry?.description === 'string' ? entry.description : model,
+      })
+    }
+    return seed
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Write user-provided model picker options into the global config cache when
+ * the API returned nothing. Merges with any existing cache so manually managed
+ * entries are preserved.
+ */
+function seedAdditionalModelOptionsFromSettings(): void {
+  const seed = loadSettingsModelPickerSeed()
+  if (seed.length === 0) return
+
+  const config = getGlobalConfig()
+  const existing: ModelOption[] = config.additionalModelOptionsCache ?? []
+  const merged: ModelOption[] = []
+  const seen = new Set<unknown>()
+  for (const opt of [...existing, ...seed]) {
+    if (seen.has(opt.value)) continue
+    seen.add(opt.value)
+    merged.push(opt)
+  }
+  if (isEqual(existing, merged)) return
+
+  logForDebugging(
+    `[Bootstrap] Seeded ${seed.length} model picker option(s) from settings.json`,
+  )
+  saveGlobalConfig(current => ({
+    ...current,
+    additionalModelOptionsCache: merged,
+  }))
+}
 
 async function fetchBootstrapAPI(): Promise<BootstrapResponse | null> {
   if (isEssentialTrafficOnly()) {
@@ -114,7 +176,10 @@ async function fetchBootstrapAPI(): Promise<BootstrapResponse | null> {
 export async function fetchBootstrapData(): Promise<void> {
   try {
     const response = await fetchBootstrapAPI()
-    if (!response) return
+    if (!response) {
+      seedAdditionalModelOptionsFromSettings()
+      return
+    }
 
     const clientData = response.client_data ?? null
     const additionalModelOptions = response.additional_model_options ?? []
