@@ -12,7 +12,11 @@ import { logForDebugging } from '../../utils/debug.js'
 import { withOAuth401Retry } from '../../utils/http.js'
 import { lazySchema } from '../../utils/lazySchema.js'
 import { logError } from '../../utils/log.js'
-import { getAPIProvider } from '../../utils/model/providers.js'
+import {
+  getAPIProvider,
+  isFirstPartyAnthropicBaseUrl,
+} from '../../utils/model/providers.js'
+import { refreshProxyModelCatalog } from '../../utils/model/proxyModels.js'
 import type { ModelOption } from '../../utils/model/modelOptions.js'
 import { getSettingsForSource } from '../../utils/settings/settings.js'
 import { isEssentialTrafficOnly } from '../../utils/privacyLevel.js'
@@ -171,10 +175,48 @@ async function fetchBootstrapAPI(): Promise<BootstrapResponse | null> {
 }
 
 /**
+ * Merge user-provided model picker options into the API's result so
+ * settings.json seeds survive a successful bootstrap fetch. Without this,
+ * a successful (typically empty) additional_model_options list REPLACES
+ * the cache and silently discards ccs-* entries that only exist in
+ * settings.json. No-op when the API already returned everything the seed
+ * has.
+ */
+function mergeSeedIntoAdditionalModelOptions(
+  additionalModelOptions: ModelOption[],
+): ModelOption[] {
+  const seed = loadSettingsModelPickerSeed()
+  if (seed.length === 0) return additionalModelOptions
+  const merged: ModelOption[] = []
+  const seen = new Set<unknown>()
+  for (const opt of [...additionalModelOptions, ...seed]) {
+    if (seen.has(opt.value)) continue
+    seen.add(opt.value)
+    merged.push(opt)
+  }
+  return merged
+}
+
+/**
  * Fetch bootstrap data from the API and persist to disk cache.
  */
 export async function fetchBootstrapData(): Promise<void> {
   try {
+    // Proxy gateways (CC Switch etc.) serve their own catalog — the
+    // first-party bootstrap API (api.anthropic.com) is unreachable from
+    // and irrelevant to them. Refresh the proxy catalog instead; the
+    // settings.json seed below still merges so hand-picked entries
+    // (ccs-*) survive alongside live slugs.
+    if (
+      getAPIProvider() === 'firstParty' &&
+      process.env.ANTHROPIC_BASE_URL !== undefined &&
+      !isFirstPartyAnthropicBaseUrl()
+    ) {
+      await refreshProxyModelCatalog()
+      seedAdditionalModelOptionsFromSettings()
+      return
+    }
+
     const response = await fetchBootstrapAPI()
     if (!response) {
       seedAdditionalModelOptionsFromSettings()
@@ -182,7 +224,9 @@ export async function fetchBootstrapData(): Promise<void> {
     }
 
     const clientData = response.client_data ?? null
-    const additionalModelOptions = response.additional_model_options ?? []
+    const additionalModelOptions = mergeSeedIntoAdditionalModelOptions(
+      response.additional_model_options ?? [],
+    )
 
     // Only persist if data actually changed — avoids a config write on every startup.
     const config = getGlobalConfig()
@@ -202,5 +246,9 @@ export async function fetchBootstrapData(): Promise<void> {
     }))
   } catch (error) {
     logError(error)
+    // A failed fetch must not strand the picker on a stale/empty cache —
+    // the settings.json seed is the fallback that keeps user-defined ccs-*
+    // entries visible even when api.anthropic.com is unreachable.
+    seedAdditionalModelOptionsFromSettings()
   }
 }
