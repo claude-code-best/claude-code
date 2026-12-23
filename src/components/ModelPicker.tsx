@@ -239,8 +239,7 @@ export function ModelPicker({
             Select model
           </Text>
           <Text dimColor>
-            {headerText ??
-              'Choose a model for this and future sessions. Use ← → to adjust effort, Space to toggle 1M context.'}
+            {headerText ?? 'Choose a model for this session. Use ← → to adjust effort, Space to toggle 1M context.'}
           </Text>
           {sessionModel && (
             <Text dimColor>
