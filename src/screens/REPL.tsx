@@ -1204,10 +1204,17 @@ export function REPL({
   // Elapsed time is computed by SpinnerWithVerb from these refs on each
   // animation frame, avoiding a useInterval that re-renders the entire REPL.
   const [userInputOnProcessing, setUserInputOnProcessingRaw] = React.useState<string | undefined>(undefined);
-  // messagesRef.current.length at the moment userInputOnProcessing was set.
-  // The placeholder hides once displayedMessages grows past this — i.e. the
-  // real user message has landed in the visible transcript.
-  const userInputBaselineRef = React.useRef(0);
+  // uuid of the last message (in the FULL messages array) at the moment
+  // userInputOnProcessing was set. The placeholder hides once the last
+  // rendered message in displayedMessages differs from it — i.e. the real
+  // user message (or anything after the submit point) is visible. UUID-based
+  // instead of length-based because displayedMessages is the DEFERRED and
+  // CAP-sliced array (DEFERRED_CAP) when usesSyncMessages is false (Windows
+  // conhost cursor-yank bug disables streaming text): in sessions longer
+  // than the cap, its length is frozen at the cap, so a full-length baseline
+  // could never be exceeded and the placeholder stayed visible for the
+  // whole turn — the real user message and the placeholder both rendered.
+  const userInputBaselineUuidRef = React.useRef<string | undefined>(undefined);
   // True while the submitted prompt is being processed but its user message
   // hasn't reached setMessages yet. setMessages uses this to keep the
   // baseline in sync when unrelated async messages (bridge status, hook
@@ -1503,32 +1510,37 @@ export function REPL({
     const prev = messagesRef.current;
     const next = typeof action === 'function' ? action(messagesRef.current) : action;
     messagesRef.current = next;
-    if (next.length < userInputBaselineRef.current) {
-      // Shrank (compact/rewind/clear) — clamp so placeholderText's length
-      // check can't go stale.
-      userInputBaselineRef.current = 0;
+    if (next.length < prev.length) {
+      // Shrank (compact/rewind/clear) — the baseline message may no longer
+      // exist in the visible transcript; clear it so the placeholder check
+      // can't stay pinned to a vanished uuid.
+      userInputBaselineUuidRef.current = undefined;
     } else if (next.length > prev.length && userMessagePendingRef.current) {
       // Grew while the submitted user message hasn't landed yet. If the
       // added messages don't include it (bridge status, hook results,
-      // scheduled tasks landing async during processUserInputBase), bump
-      // baseline so the placeholder stays visible. Once the user message
-      // lands, stop tracking — later additions (assistant stream) should
-      // not re-show the placeholder.
+      // scheduled tasks landing async during processUserInputBase), advance
+      // the baseline so the placeholder stays visible past them. Once the
+      // user message lands, stop tracking — later additions (assistant
+      // stream) should not keep the placeholder alive.
       const delta = next.length - prev.length;
       const added = prev.length === 0 || next[0] === prev[0] ? next.slice(-delta) : next.slice(0, delta);
       if (added.some(isHumanTurn)) {
         userMessagePendingRef.current = false;
       } else {
-        userInputBaselineRef.current = next.length;
+        const last = next[next.length - 1];
+        if (last) {
+          userInputBaselineUuidRef.current = last.uuid;
+        }
       }
     }
     rawSetMessages(next);
   }, []);
-  // Capture the baseline message count alongside the placeholder text so
-  // the render can hide it once displayedMessages grows past the baseline.
+  // Capture the baseline uuid alongside the placeholder text so the render
+  // can hide it once the last VISIBLE message differs from it.
   const setUserInputOnProcessing = useCallback((input: string | undefined) => {
     if (input !== undefined) {
-      userInputBaselineRef.current = messagesRef.current.length;
+      const last = messagesRef.current[messagesRef.current.length - 1];
+      userInputBaselineUuidRef.current = last?.uuid;
       userMessagePendingRef.current = true;
     } else {
       userMessagePendingRef.current = false;
@@ -5789,16 +5801,28 @@ export function REPL({
     return transcriptReturn;
   }
 
-  // Show the placeholder until the real user message appears in
-  // displayedMessages. userInputOnProcessing stays set for the whole turn
-  // (cleared in resetLoadingState); this length check hides it once
-  // displayedMessages grows past the baseline captured at submit time.
-  // Covers both gaps: before setMessages is called (processUserInput), and
-  // while deferredMessages lags behind messages. Suppressed when viewing an
-  // agent — displayedMessages is a different array there, and onAgentSubmit
-  // doesn't use the placeholder anyway.
+  // Show the placeholder until the real user message becomes the LAST
+  // visible message in displayedMessages. userInputOnProcessing stays set
+  // for the whole turn (cleared in resetLoadingState).
+  //
+  // The comparison is UUID-based, not length-based: displayedMessages can
+  // be the DEFERRED, CAP-sliced array (usesSyncMessages=false on Windows —
+  // the conhost cursor-yank bug disables streaming text, so
+  // usesSyncMessages falls back to deferredMessages, and cappedMessages
+  // slices to DEFERRED_CAP). In sessions longer than the cap its length
+  // is frozen at the cap, so a length baseline captured at submit
+  // (messages.length, uncapped) can never be exceeded — the placeholder
+  // stayed visible for the whole turn next to the now-visible real user
+  // message: "send one text, see two".
+  //
+  // baseline === undefined covers both "no messages at submit" (hide as
+  // soon as anything is visible) and post-shrink replacement.
   const placeholderText =
-    userInputOnProcessing && !viewedAgentTask && displayedMessages.length <= userInputBaselineRef.current
+    userInputOnProcessing &&
+    !viewedAgentTask &&
+    (userInputBaselineUuidRef.current !== undefined
+      ? displayedMessages.at(-1)?.uuid === userInputBaselineUuidRef.current
+      : displayedMessages.length === 0)
       ? userInputOnProcessing
       : undefined;
 
