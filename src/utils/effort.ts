@@ -65,10 +65,10 @@ export function modelSupportsEffort(model: string): boolean {
   // the model launch DRI and research. This is a sensitive setting that can
   // greatly affect model quality and bashing.
 
-  // Default to true for unknown model strings on 1P.
-  // Do not default to true for 3P as they have different formats for their
-  // model strings (ex. anthropics/claude-code#30795)
-  return getAPIProvider() === 'firstParty'
+  // CCB: unknown model strings default to effort-capable on every provider.
+  // Proxy/3P setups route to models that accept the Anthropic effort
+  // parameter; the known-legacy exclusion above still applies.
+  return true
 }
 
 // Effort max/xhigh restrictions removed — all models that support effort
@@ -113,7 +113,7 @@ export function parseEffortValue(value: unknown): EffortValue | undefined {
 
 /**
  * Numeric values are model-default only and not persisted.
- * 'max' is session-scoped for external users (ants can persist it).
+ * CCB: 'max' is persistable for all users (auto-ultra default).
  * Write sites call this before saving to settings so the Zod schema
  * (which only accepts string levels) never rejects a write.
  */
@@ -124,19 +124,17 @@ export function toPersistableEffort(
     value === 'low' ||
     value === 'medium' ||
     value === 'high' ||
-    value === 'xhigh'
+    value === 'xhigh' ||
+    value === 'max'
   ) {
-    return value
-  }
-  if (value === 'max' && process.env.USER_TYPE === 'ant') {
     return value
   }
   return undefined
 }
 
 export function getInitialEffortSetting(): EffortLevel | undefined {
-  // toPersistableEffort filters 'max' for non-ants on read, so a manually
-  // edited settings.json doesn't leak session-scoped max into a fresh session.
+  // toPersistableEffort drops non-string / unsupported values on read so a
+  // malformed settings.json entry never leaks into a fresh session.
   return toPersistableEffort(getInitialSettings().effortLevel)
 }
 
@@ -358,6 +356,13 @@ export function getDefaultEffortForModel(
   // When ultrathink feature is on, default effort to medium (ultrathink bumps to high)
   if (isUltrathinkEnabled() && modelSupportsEffort(model)) {
     return 'medium'
+  }
+
+  // CCB: auto-ultra — default to max effort for any model that accepts the
+  // effort parameter. Explicit user settings (appState.effortValue) and the
+  // CLAUDE_CODE_EFFORT_LEVEL env still take precedence via resolveAppliedEffort.
+  if (modelSupportsEffort(model)) {
+    return 'max'
   }
 
   // Fallback to undefined, which means we don't set an effort level. This
