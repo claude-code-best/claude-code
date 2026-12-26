@@ -22,6 +22,7 @@ const {
   chmodSync,
 } = require('fs')
 const { spawnSync } = require('child_process')
+const { createHash } = require('crypto')
 const { setDefaultResultOrder } = require('node:dns')
 const path = require('path')
 const os = require('os')
@@ -41,6 +42,43 @@ const MIRROR_RELEASE_BASE = `https://ghproxy.net/https://github.com/microsoft/ri
 const RELEASE_BASE = (
   process.env.RIPGREP_DOWNLOAD_BASE ?? DEFAULT_RELEASE_BASE
 ).replace(/\/$/, '')
+
+// Official SHA-256 digests from the GitHub release API for ripgrep-prebuilt v15.0.1.
+// The fallback mirror (ghproxy.net) is a third-party proxy that can return
+// tampered or truncated payloads; verify the digest before extracting or
+// executing the downloaded binary.
+const OFFICIAL_SHA256 = {
+  'aarch64-apple-darwin.tar.gz':
+    '2fa16464fd8638588a67c7fc172d3c4b57fbdc65dff366e10b0b0e90734628a6',
+  'x86_64-apple-darwin.tar.gz':
+    '591c693e80bb444ef1907b2a906feb9c77bcafe1cdf509107cc75dcf0e875bd2',
+  'x86_64-pc-windows-msvc.zip':
+    'bd28761f4918ea8fcb7a95f636b4422a915d55af268d9805be82d8ce0fdfc823',
+  'aarch64-pc-windows-msvc.zip':
+    'cc36bae403f25c838d25a3c65ba64f38cc00904652e89d6377b5ceaf66df8432',
+  'x86_64-unknown-linux-musl.tar.gz':
+    '4499958bfd5252df3d9e7504127fd448e4a14fbf2805ef4f14baaa1bcf775188',
+  'aarch64-unknown-linux-musl.tar.gz':
+    'dd3738a4b6e8df0fb3bc3edc5af352c4c39e0d97ad118a23e5176bdc5d48ba08',
+  'aarch64-unknown-linux-gnu.tar.gz':
+    '301eaf7e580272acb9e370d7b9f4ed9ba0b0fa8c3479e7282a895bbfe0f1076c',
+}
+
+function verifyArchiveSha256(buffer, assetName) {
+  const expected = process.env.RIPGREP_SHA256 ?? OFFICIAL_SHA256[assetName]
+  if (!expected || !/^[0-9a-f]{64}$/i.test(expected)) {
+    throw new Error(
+      `No valid SHA-256 digest for ${assetName}; refusing to install unverified binary`,
+    )
+  }
+  const actual = createHash('sha256').update(buffer).digest('hex')
+  if (actual !== expected.toLowerCase()) {
+    throw new Error(
+      `Checksum mismatch for ${assetName}: expected ${expected.toLowerCase()}, got ${actual}`,
+    )
+  }
+  console.log(`[ripgrep] SHA-256 verified for ${assetName}`)
+}
 
 const scriptDir = path.dirname(__filename)
 const projectRoot = path.resolve(scriptDir, '..')
@@ -337,7 +375,11 @@ async function downloadAndExtract() {
     const url = `${base}/${assetName}`
     try {
       console.log(`[ripgrep] Trying ${url}`)
-      buffer = await downloadUrlToBufferWithFallback(url)
+      const candidate = await downloadUrlToBufferWithFallback(url)
+      // A checksum failure is treated like a mirror failure: try the next
+      // mirror rather than installing an untrusted archive.
+      verifyArchiveSha256(candidate, assetName)
+      buffer = candidate
       break
     } catch (e) {
       console.warn(
