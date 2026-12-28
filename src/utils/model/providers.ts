@@ -54,3 +54,14 @@ export function isFirstPartyAnthropicBaseUrl(): boolean {
     return false
   }
 }
+
+/**
+ * Check if ANTHROPIC_BASE_URL points at a non-Anthropic proxy or gateway
+ * (CC Switch at 127.0.0.1:15721, local LiteLLM/claude-code-proxy, etc.).
+ * Opposite of isFirstPartyAnthropicBaseUrl when the var is set.
+ */
+export function isProxyAnthropicBaseUrl(): boolean {
+  return (
+    Boolean(process.env.ANTHROPIC_BASE_URL) && !isFirstPartyAnthropicBaseUrl()
+  )
+}

@@ -1,7 +1,7 @@
 // biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
 import { MODEL_ALIASES } from './aliases.js'
 import { isModelAllowed } from './modelAllowlist.js'
-import { getAPIProvider } from './providers.js'
+import { getAPIProvider, isFirstPartyAnthropicBaseUrl } from './providers.js'
 import { sideQuery } from '../sideQuery.js'
 import {
   NotFoundError,
@@ -48,6 +48,16 @@ export async function validateModel(
 
   // Check cache first
   if (validModelCache.has(normalizedModel)) {
+    return { valid: true }
+  }
+
+  // A live probe is only meaningful against first-party Anthropic. For proxy
+  // endpoints (ANTHROPIC_BASE_URL on localhost / custom gateways) the model
+  // name is user-defined, and the probe itself can fail on rate limits
+  // (429) or transient pool switches — rejecting a valid switch before it
+  // is even applied. Accept those upfront; the main query surfaces real
+  // model errors at request time.
+  if (getAPIProvider() === 'firstParty' && !isFirstPartyAnthropicBaseUrl()) {
     return { valid: true }
   }
 

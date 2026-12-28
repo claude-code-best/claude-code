@@ -30,6 +30,10 @@ import {
 } from 'src/utils/model/model.js'
 import { getModelStrings } from 'src/utils/model/modelStrings.js'
 import { getAPIProvider } from 'src/utils/model/providers.js'
+import {
+  isProxyModelEndpoint,
+  refreshProxyModelCatalog,
+} from 'src/utils/model/proxyModels.js'
 import { getIsNonInteractiveSession } from '../../bootstrap/state.js'
 import {
   API_PDF_MAX_PAGES,
@@ -551,6 +555,12 @@ export function getAssistantMessageFromError(
     const stripped = error.message.replace(/^429\s+/, '')
     const innerMessage = stripped.match(/"message"\s*:\s*"([^"]*)"/)?.[1]
     const detail = innerMessage || stripped
+    // Proxy gateways (CC Switch etc.) surface pool/quota switches as 429
+    // with provider-specific bodies — re-fetch the live catalog so the
+    // picker reflects current slugs (TTL-guarded; fire-and-forget).
+    if (isProxyModelEndpoint()) {
+      void refreshProxyModelCatalog()
+    }
     return createAssistantAPIErrorMessage({
       content: `${API_ERROR_MESSAGE_PREFIX}: Request rejected (429) · ${detail || 'this may be a temporary capacity issue — check status.anthropic.com'}`,
       error: 'rate_limit',
@@ -905,10 +915,18 @@ export function getAssistantMessageFromError(
   if (error instanceof APIError && error.status === 404) {
     const switchCmd = getIsNonInteractiveSession() ? '--model' : '/model'
     const fallbackSuggestion = get3PModelFallbackSuggestion(model)
+    // Proxy gateways (CC Switch etc.) serve user-defined model names that
+    // change with the upstream pool — re-fetch the live catalog so the
+    // picker shows current slugs (TTL-guarded; fire-and-forget).
+    let proxyHint = ''
+    if (isProxyModelEndpoint()) {
+      void refreshProxyModelCatalog()
+      proxyHint = ` The model catalog was re-fetched — re-run your message, or re-open ${switchCmd}.`
+    }
     return createAssistantAPIErrorMessage({
       content: fallbackSuggestion
         ? `The model ${model} is not available on your ${getAPIProvider()} deployment. Try ${switchCmd} to switch to ${fallbackSuggestion}, or ask your admin to enable this model.`
-        : `There's an issue with the selected model (${model}). It may not exist or you may not have access to it. Run ${switchCmd} to pick a different model.`,
+        : `There's an issue with the selected model (${model}). It may not exist or you may not have access to it. Run ${switchCmd} to pick a different model.${proxyHint}`,
       error: 'invalid_request',
     })
   }

@@ -12,7 +12,13 @@ import { logForDebugging } from '../../utils/debug.js'
 import { withOAuth401Retry } from '../../utils/http.js'
 import { lazySchema } from '../../utils/lazySchema.js'
 import { logError } from '../../utils/log.js'
-import { getAPIProvider } from '../../utils/model/providers.js'
+import {
+  getAPIProvider,
+  isFirstPartyAnthropicBaseUrl,
+} from '../../utils/model/providers.js'
+import { refreshProxyModelCatalog } from '../../utils/model/proxyModels.js'
+import type { ModelOption } from '../../utils/model/modelOptions.js'
+import { getSettingsForSource } from '../../utils/settings/settings.js'
 import { isEssentialTrafficOnly } from '../../utils/privacyLevel.js'
 import { getClaudeCodeUserAgent } from '../../utils/userAgent.js'
 
@@ -38,6 +44,66 @@ const bootstrapResponseSchema = lazySchema(() =>
 )
 
 type BootstrapResponse = z.infer<ReturnType<typeof bootstrapResponseSchema>>
+
+/**
+ * Seed the model picker from `modelPicker.options` in the user's
+ * settings.json. Used when the bootstrap API is unavailable (3P provider,
+ * missing auth, or essential-traffic-only) so custom model entries still
+ * reach the /model picker instead of silently never appearing.
+ */
+function loadSettingsModelPickerSeed(): ModelOption[] {
+  try {
+    const settings = getSettingsForSource('userSettings')
+    const rawOptions = (
+      settings as unknown as { modelPicker?: { options?: unknown[] } } | null
+    )?.modelPicker?.options
+    if (!Array.isArray(rawOptions)) return []
+    const seed: ModelOption[] = []
+    for (const entry of rawOptions as Array<Record<string, unknown>>) {
+      const model = entry?.model
+      const label = entry?.label
+      if (typeof model !== 'string' || !model) continue
+      seed.push({
+        value: model as ModelOption['value'],
+        label: typeof label === 'string' && label ? label : model,
+        description:
+          typeof entry?.description === 'string' ? entry.description : model,
+      })
+    }
+    return seed
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Write user-provided model picker options into the global config cache when
+ * the API returned nothing. Merges with any existing cache so manually managed
+ * entries are preserved.
+ */
+function seedAdditionalModelOptionsFromSettings(): void {
+  const seed = loadSettingsModelPickerSeed()
+  if (seed.length === 0) return
+
+  const config = getGlobalConfig()
+  const existing: ModelOption[] = config.additionalModelOptionsCache ?? []
+  const merged: ModelOption[] = []
+  const seen = new Set<unknown>()
+  for (const opt of [...existing, ...seed]) {
+    if (seen.has(opt.value)) continue
+    seen.add(opt.value)
+    merged.push(opt)
+  }
+  if (isEqual(existing, merged)) return
+
+  logForDebugging(
+    `[Bootstrap] Seeded ${seed.length} model picker option(s) from settings.json`,
+  )
+  saveGlobalConfig(current => ({
+    ...current,
+    additionalModelOptionsCache: merged,
+  }))
+}
 
 async function fetchBootstrapAPI(): Promise<BootstrapResponse | null> {
   if (isEssentialTrafficOnly()) {
@@ -109,15 +175,58 @@ async function fetchBootstrapAPI(): Promise<BootstrapResponse | null> {
 }
 
 /**
+ * Merge user-provided model picker options into the API's result so
+ * settings.json seeds survive a successful bootstrap fetch. Without this,
+ * a successful (typically empty) additional_model_options list REPLACES
+ * the cache and silently discards ccs-* entries that only exist in
+ * settings.json. No-op when the API already returned everything the seed
+ * has.
+ */
+function mergeSeedIntoAdditionalModelOptions(
+  additionalModelOptions: ModelOption[],
+): ModelOption[] {
+  const seed = loadSettingsModelPickerSeed()
+  if (seed.length === 0) return additionalModelOptions
+  const merged: ModelOption[] = []
+  const seen = new Set<unknown>()
+  for (const opt of [...additionalModelOptions, ...seed]) {
+    if (seen.has(opt.value)) continue
+    seen.add(opt.value)
+    merged.push(opt)
+  }
+  return merged
+}
+
+/**
  * Fetch bootstrap data from the API and persist to disk cache.
  */
 export async function fetchBootstrapData(): Promise<void> {
   try {
+    // Proxy gateways (CC Switch etc.) serve their own catalog — the
+    // first-party bootstrap API (api.anthropic.com) is unreachable from
+    // and irrelevant to them. Refresh the proxy catalog instead; the
+    // settings.json seed below still merges so hand-picked entries
+    // (ccs-*) survive alongside live slugs.
+    if (
+      getAPIProvider() === 'firstParty' &&
+      process.env.ANTHROPIC_BASE_URL !== undefined &&
+      !isFirstPartyAnthropicBaseUrl()
+    ) {
+      await refreshProxyModelCatalog()
+      seedAdditionalModelOptionsFromSettings()
+      return
+    }
+
     const response = await fetchBootstrapAPI()
-    if (!response) return
+    if (!response) {
+      seedAdditionalModelOptionsFromSettings()
+      return
+    }
 
     const clientData = response.client_data ?? null
-    const additionalModelOptions = response.additional_model_options ?? []
+    const additionalModelOptions = mergeSeedIntoAdditionalModelOptions(
+      response.additional_model_options ?? [],
+    )
 
     // Only persist if data actually changed — avoids a config write on every startup.
     const config = getGlobalConfig()
@@ -137,5 +246,9 @@ export async function fetchBootstrapData(): Promise<void> {
     }))
   } catch (error) {
     logError(error)
+    // A failed fetch must not strand the picker on a stale/empty cache —
+    // the settings.json seed is the fallback that keeps user-defined ccs-*
+    // entries visible even when api.anthropic.com is unreachable.
+    seedAdditionalModelOptionsFromSettings()
   }
 }

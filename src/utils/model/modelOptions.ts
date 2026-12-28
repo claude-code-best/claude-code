@@ -33,6 +33,7 @@ import {
 } from './model.js'
 import { has1mContext } from '../context.js'
 import { getGlobalConfig } from '../config.js'
+import { getSettingsForSource } from '../settings/settings.js'
 import {
   CHATGPT_CODEX_DEFAULT_MODEL,
   CHATGPT_CODEX_MODEL_OPTIONS,
@@ -553,7 +554,21 @@ function getKnownModelOption(model: string): ModelOption | null {
 }
 
 export function getModelOptions(fastMode = false): ModelOption[] {
-  const options = getModelOptionsBase(fastMode)
+  // modelPicker.replaceBuiltInOptions (settings.json): when enabled and
+  // custom options are available, drop the hardcoded built-in rows and keep
+  // only the Default entry — useful for proxy setups (CC Switch / custom
+  // gateways) where the built-in Opus/Sonnet/Haiku rows are noise. The
+  // Default (null) row always survives so "use the default model" works.
+  const replaceBuiltIn = Boolean(
+    (
+      getSettingsForSource('userSettings') as {
+        modelPicker?: { replaceBuiltInOptions?: unknown }
+      } | null
+    )?.modelPicker?.replaceBuiltInOptions,
+  )
+  const options = replaceBuiltIn
+    ? [getDefaultOptionForUser(fastMode)]
+    : getModelOptionsBase(fastMode)
 
   // Add the custom model from the ANTHROPIC_CUSTOM_MODEL_OPTION env var
   const envCustomModel = process.env.ANTHROPIC_CUSTOM_MODEL_OPTION
