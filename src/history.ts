@@ -79,13 +79,14 @@ export function parseReferences(
  * material the user pasted from somewhere else. The same random 4-hex id
  * goes on both tags so text inside cannot close the block early.
  */
-export function wrapPastedContent(text: string): string {
+export function wrapPastedContent(text: string, path?: string): string {
   const id = Math.floor(Math.random() * 0x10000)
     .toString(16)
     .padStart(4, '0')
+  const pathAttr = path ? ` path="${path}"` : ''
   return `<pasted_content id="${id}">
 ${text}
-</pasted_content id="${id}">`
+</pasted_content id="${id}"${pathAttr}>`
 }
 
 /**
@@ -109,7 +110,7 @@ export function expandPastedTextRefs(
     const content = pastedContents[ref.id]
     if (content?.type !== 'text') continue
     const body = wrapForModel
-      ? wrapPastedContent(content.content)
+      ? wrapPastedContent(content.content, content.sourcePath)
       : content.content
     expanded =
       expanded.slice(0, ref.index) +

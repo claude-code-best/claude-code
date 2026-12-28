@@ -186,6 +186,19 @@ describe('wrapPastedContent', () => {
     )
     expect(ids.size).toBeGreaterThan(1)
   })
+
+  test('puts path on the closing tag only', () => {
+    const wrapped = wrapPastedContent('hello', '/tmp/notes.txt')
+    const m = wrapped.match(
+      /^<pasted_content id="([0-9a-f]{4})">\nhello\n<\/pasted_content id="([0-9a-f]{4})" path="\/tmp\/notes\.txt">$/,
+    )
+    expect(m).not.toBeNull()
+    expect(m![1]).toBe(m![2])
+  })
+
+  test('omits path when not given', () => {
+    expect(wrapPastedContent('hello')).not.toContain('path=')
+  })
 })
 
 describe('expandPastedTextRefs with wrapForModel', () => {
@@ -225,5 +238,23 @@ describe('expandPastedTextRefs with wrapForModel', () => {
       true,
     )
     expect(out).toBe('[Image #1]')
+  })
+
+  test('passes sourcePath through to the closing tag', () => {
+    const out = expandPastedTextRefs(
+      '[Pasted text #1 +1 lines]',
+      {
+        1: {
+          id: 1,
+          type: 'text' as const,
+          content: 'from a file',
+          sourcePath: '/tmp/notes.txt',
+        },
+      },
+      true,
+    )
+    expect(out).toMatch(
+      /^<pasted_content id="[0-9a-f]{4}">\nfrom a file\n<\/pasted_content id="[0-9a-f]{4}" path="\/tmp\/notes\.txt">$/,
+    )
   })
 })
