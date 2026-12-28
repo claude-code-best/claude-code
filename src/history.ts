@@ -75,12 +75,29 @@ export function parseReferences(
 }
 
 /**
+ * Wrap pasted text in the tags official Claude Code uses to mark it as
+ * material the user pasted from somewhere else. The same random 4-hex id
+ * goes on both tags so text inside cannot close the block early.
+ */
+export function wrapPastedContent(text: string): string {
+  const id = Math.floor(Math.random() * 0x10000)
+    .toString(16)
+    .padStart(4, '0')
+  return `<pasted_content id="${id}">
+${text}
+</pasted_content id="${id}">`
+}
+
+/**
  * Replace [Pasted text #N] placeholders in input with their actual content.
  * Image refs are left alone — they become content blocks, not inlined text.
+ * With wrapForModel, each text paste is wrapped in <pasted_content> tags so
+ * the model can tell pasted material from the user's own words.
  */
 export function expandPastedTextRefs(
   input: string,
   pastedContents: Record<number, PastedContent>,
+  wrapForModel = false,
 ): string {
   const refs = parseReferences(input)
   let expanded = input
@@ -91,9 +108,12 @@ export function expandPastedTextRefs(
     const ref = refs[i]!
     const content = pastedContents[ref.id]
     if (content?.type !== 'text') continue
+    const body = wrapForModel
+      ? wrapPastedContent(content.content)
+      : content.content
     expanded =
       expanded.slice(0, ref.index) +
-      content.content +
+      body +
       expanded.slice(ref.index + ref.match.length)
   }
   return expanded
