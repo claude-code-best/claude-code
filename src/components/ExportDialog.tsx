@@ -5,6 +5,7 @@ import { useTerminalSize } from '../hooks/useTerminalSize.js';
 import { setClipboard, Box, Text, Byline, Dialog, KeyboardShortcutHint } from '@anthropic/ink';
 import { useKeybinding } from '../keybindings/useKeybinding.js';
 import { getCwd } from '../utils/cwd.js';
+import { normalizeExportFilename } from '../utils/exportFilename.js';
 import { writeFileSync_DEPRECATED } from '../utils/slowOperations.js';
 import { ConfigurableShortcutHint } from './ConfigurableShortcutHint.js';
 import { Select } from './CustomSelect/select.js';
@@ -44,7 +45,7 @@ export function ExportDialog({ content, defaultFilename, onDone }: ExportDialogP
   };
 
   const handleFilenameSubmit = () => {
-    const finalFilename = filename.endsWith('.txt') ? filename : filename.replace(/\.[^.]+$/, '') + '.txt';
+    const finalFilename = normalizeExportFilename(filename);
     const filepath = join(getCwd(), finalFilename);
 
     try {
