@@ -1,3 +1,4 @@
-// Auto-generated type stub — replace with real implementation
-export type isOfficialMarketplaceName = any
-export type parsePluginIdentifier = any
+export type isOfficialMarketplaceName =
+  typeof import('src/utils/plugins/pluginIdentifier.js').isOfficialMarketplaceName
+export type parsePluginIdentifier =
+  typeof import('src/utils/plugins/pluginIdentifier.js').parsePluginIdentifier

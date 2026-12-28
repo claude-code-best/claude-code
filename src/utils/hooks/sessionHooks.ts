@@ -4,7 +4,7 @@ import type { Message } from 'src/types/message.js'
 import { logForDebugging } from '../debug.js'
 import type { AggregatedHookResult } from '../hooks.js'
 import type { HookCommand } from '../settings/types.js'
-import { isHookEqual } from './hooksSettings.js'
+import { isHookEqual } from './hookIdentity.js'
 
 type OnHookSuccess = (
   hook: HookCommand | FunctionHook,

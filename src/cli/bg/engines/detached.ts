@@ -1,5 +1,5 @@
-import { closeSync, mkdirSync, openSync } from 'fs'
-import { dirname } from 'path'
+import { closeSync, mkdirSync, openSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { buildCliLaunch, spawnCli } from '../../../utils/cliLaunch.js'
 import type {
   BgEngine,

@@ -1,6 +1,6 @@
-import { randomUUID } from 'crypto'
-import { mkdir, readFile, appendFile } from 'fs/promises'
-import { dirname, join } from 'path'
+import { randomUUID } from 'node:crypto'
+import { mkdir, readFile, appendFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { getProjectRoot } from '../bootstrap/state.js'
 
 const REMOTE_TRIGGER_AUDIT_REL = join('.claude', 'remote-trigger-audit.jsonl')

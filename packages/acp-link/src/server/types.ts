@@ -1,5 +1,5 @@
 import type { ChildProcess } from 'node:child_process'
-import * as acp from '@agentclientprotocol/sdk'
+import type * as acp from '@agentclientprotocol/sdk'
 
 // JSON-RPC 2.0 reserved error codes (spec §5.1)
 export const JSONRPC_PARSE_ERROR = -32700

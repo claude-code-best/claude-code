@@ -1,10 +1,10 @@
-import { execFileSync, spawn } from 'child_process'
-import { constants as fsConstants, readFileSync, unlinkSync } from 'fs'
-import { type FileHandle, mkdir, open, realpath } from 'fs/promises'
+import { execFileSync, spawn } from 'node:child_process'
+import { constants as fsConstants, readFileSync, unlinkSync } from 'node:fs'
+import { type FileHandle, mkdir, open, realpath } from 'node:fs/promises'
 import memoize from 'lodash-es/memoize.js'
-import { tmpdir } from 'os'
-import { isAbsolute, resolve } from 'path'
-import { join as posixJoin } from 'path/posix'
+import { tmpdir } from 'node:os'
+import { isAbsolute, resolve } from 'node:path'
+import { join as posixJoin } from 'node:path/posix'
 import { logEvent } from 'src/services/analytics/index.js'
 import {
   getOriginalCwd,
@@ -29,7 +29,7 @@ import { which } from './which.js'
 
 export type { ExecResult } from './ShellCommand.js'
 
-import { accessSync } from 'fs'
+import { accessSync } from 'node:fs'
 import { onCwdChangedForHooks } from './hooks/fileChangedWatcher.js'
 import { getClaudeTempDirName } from './permissions/filesystem.js'
 import { getPlatform } from './platform.js'

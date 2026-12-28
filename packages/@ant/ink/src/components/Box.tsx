@@ -1,4 +1,5 @@
-import React, { type PropsWithChildren, type Ref } from 'react';
+import type React from 'react';
+import type { PropsWithChildren, Ref } from 'react';
 import type { Except } from 'type-fest';
 import type { DOMElement } from '../core/dom.js';
 import type { ClickEvent } from '../core/events/click-event.js';

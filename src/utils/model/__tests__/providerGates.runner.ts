@@ -7,9 +7,9 @@ import {
   spyOn,
   test,
 } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync } from 'fs'
-import { tmpdir } from 'os'
-import { join } from 'path'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import {
   resetSettingsCache,
   setSessionSettingsCache,

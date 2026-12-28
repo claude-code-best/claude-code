@@ -1,6 +1,6 @@
 import { feature } from 'bun:bundle';
-import type { UUID } from 'crypto';
-import { dirname } from 'path';
+import type { UUID } from 'node:crypto';
+import { dirname } from 'node:path';
 import React from 'react';
 import { useTerminalSize } from 'src/hooks/useTerminalSize.js';
 import { getOriginalCwd, switchSession } from '../bootstrap/state.js';

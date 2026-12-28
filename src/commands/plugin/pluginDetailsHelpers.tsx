@@ -4,7 +4,7 @@
  * Used by both DiscoverPlugins and BrowseMarketplace components.
  */
 
-import * as React from 'react';
+import type * as React from 'react';
 import { ConfigurableShortcutHint } from '../../components/ConfigurableShortcutHint.js';
 import { Box, Byline, Text } from '@anthropic/ink';
 import type { PluginMarketplaceEntry } from '../../utils/plugins/schemas.js';

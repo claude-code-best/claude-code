@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { MessageResponse } from 'src/components/MessageResponse.js';
 import { Text } from '@anthropic/ink';
 import { jsonStringify } from 'src/utils/slowOperations.js';

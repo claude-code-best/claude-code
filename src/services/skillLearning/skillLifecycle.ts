@@ -1,28 +1,26 @@
-import {
-  mkdir,
-  readdir,
-  readFile,
-  rename,
-  rm,
-  writeFile,
-} from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { clearSkillIndexCache } from '../skillSearch/localSearch.js'
 import type { LearnedSkillDraft } from './types.js'
-import { writeLearnedSkill } from './skillGenerator.js'
+import { writeLearnedSkill } from './skillWriter.js'
+import {
+  type ExistingSkill,
+  isSkillLearningGenerated,
+  scoreArtifactOverlap,
+} from './artifactCatalog.js'
 
-export type ExistingSkill = {
-  name: string
-  path: string
-  description: string
-  content: string
-  confidence?: number
-  status?: 'active' | 'superseded' | 'archived' | 'deleted'
-  referencedBy?: string[]
-  safeToDelete?: boolean
-  quality?: 'low' | 'medium' | 'high'
-}
+// Keep the existing lifecycle API for clients that also query the catalog.
+export {
+  type ArtifactDraft,
+  type ExistingSkill,
+  type LearnedArtifactKind,
+  compareExistingArtifacts,
+  compareExistingSkills,
+  loadExistingArtifacts,
+  loadExistingSkills,
+  scoreArtifactOverlap,
+} from './artifactCatalog.js'
 
 export type SkillLifecycleDecision =
   | { type: 'create'; draft: LearnedSkillDraft; reason: string }
@@ -60,59 +58,6 @@ export type SkillLifecycleOptions = {
   now?: Date
 }
 
-export type LearnedArtifactKind = 'skill' | 'command' | 'agent'
-
-export type ArtifactDraft = {
-  name: string
-  description: string
-  content: string
-}
-
-export async function compareExistingArtifacts(
-  kind: LearnedArtifactKind,
-  draft: ArtifactDraft,
-  rootsOrSkills: string[] | ExistingSkill[],
-): Promise<ExistingSkill[]> {
-  const existing =
-    rootsOrSkills.length > 0 && typeof rootsOrSkills[0] === 'string'
-      ? await loadExistingArtifacts(kind, rootsOrSkills as string[])
-      : (rootsOrSkills as ExistingSkill[])
-  const draftTerms = terms(
-    `${draft.name} ${draft.description} ${draft.content}`,
-  )
-  return existing
-    .map(skill => ({
-      skill,
-      score: overlapScore(
-        draftTerms,
-        terms(`${skill.name} ${skill.description} ${skill.content}`),
-      ),
-    }))
-    .filter(item => item.score >= 0.18)
-    .sort((a, b) => b.score - a.score)
-    .map(item => item.skill)
-}
-
-export async function compareExistingSkills(
-  draft: LearnedSkillDraft,
-  rootsOrSkills: string[] | ExistingSkill[],
-): Promise<ExistingSkill[]> {
-  return compareExistingArtifacts('skill', draft, rootsOrSkills)
-}
-
-export async function loadExistingArtifacts(
-  kind: LearnedArtifactKind,
-  roots: string[],
-): Promise<ExistingSkill[]> {
-  if (kind === 'skill') return loadExistingSkills(roots)
-  const results: ExistingSkill[] = []
-  for (const root of roots) {
-    if (!existsSync(root)) continue
-    await collectArtifactFiles(root, results)
-  }
-  return results
-}
-
 export function decideSkillLifecycle(
   draft: LearnedSkillDraft,
   existingSkills: ExistingSkill[],
@@ -138,13 +83,7 @@ export function decideSkillLifecycle(
     }
   }
 
-  const draftTerms = terms(
-    `${draft.name} ${draft.description} ${draft.content}`,
-  )
-  const existingTerms = terms(
-    `${target.name} ${target.description} ${target.content}`,
-  )
-  const score = overlapScore(draftTerms, existingTerms)
+  const score = scoreArtifactOverlap(draft, target)
 
   if (
     score >= 0.72 &&
@@ -252,17 +191,6 @@ export async function applySkillLifecycleDecision(
         },
       )
   }
-}
-
-export async function loadExistingSkills(
-  roots: string[],
-): Promise<ExistingSkill[]> {
-  const skills: ExistingSkill[] = []
-  for (const root of roots) {
-    if (!existsSync(root)) continue
-    await collectSkillFiles(root, skills)
-  }
-  return skills
 }
 
 export async function archiveSkill(
@@ -398,99 +326,4 @@ function isSafeToHardDelete(skill: ExistingSkill): boolean {
 
 function timestamp(date = new Date()): string {
   return date.toISOString().replace(/[:.]/g, '-')
-}
-
-async function collectSkillFiles(
-  root: string,
-  results: ExistingSkill[],
-): Promise<void> {
-  const entries = await readdir(root, { withFileTypes: true })
-  for (const entry of entries) {
-    const full = join(root, entry.name)
-    if (entry.isDirectory()) {
-      if (entry.name === '.archive') continue
-      await collectSkillFiles(full, results)
-      continue
-    }
-    if (entry.isFile() && entry.name === 'SKILL.md') {
-      const content = await readFile(full, 'utf8')
-      results.push({
-        name: parseFrontmatter(content, 'name') ?? basename(dirname(full)),
-        description: parseFrontmatter(content, 'description') ?? '',
-        path: full,
-        content,
-      })
-    }
-  }
-}
-
-async function collectArtifactFiles(
-  root: string,
-  results: ExistingSkill[],
-): Promise<void> {
-  const entries = await readdir(root, { withFileTypes: true })
-  for (const entry of entries) {
-    const full = join(root, entry.name)
-    if (entry.isDirectory()) {
-      if (entry.name === '.archive') continue
-      await collectArtifactFiles(full, results)
-      continue
-    }
-    if (entry.isFile() && entry.name.endsWith('.md')) {
-      const content = await readFile(full, 'utf8')
-      results.push({
-        name:
-          parseFrontmatter(content, 'name') ?? entry.name.replace(/\.md$/, ''),
-        description: parseFrontmatter(content, 'description') ?? '',
-        path: full,
-        content,
-      })
-    }
-  }
-}
-
-function parseFrontmatter(content: string, key: string): string | undefined {
-  // Restrict the search to the actual YAML frontmatter block between the
-  // opening `---` and the next `---`. A naked body line like
-  // `origin: skill-learning` in a user-authored doc must NOT be mistaken
-  // for a generated-skill marker.
-  const fmMatch = content.match(/^---\r?\n([\s\S]*?)\r?\n---/)
-  if (!fmMatch) return undefined
-  const match = fmMatch[1].match(new RegExp(`^${key}:\\s*"?([^"\\n]+)"?`, 'm'))
-  return match?.[1]?.trim()
-}
-
-function isSkillLearningGenerated(skill: ExistingSkill): boolean {
-  return parseFrontmatter(skill.content, 'origin') === 'skill-learning'
-}
-
-function terms(value: string): Set<string> {
-  return new Set(
-    value
-      .toLowerCase()
-      .split(/[^a-z0-9]+/)
-      .filter(term => term.length > 2),
-  )
-}
-
-function overlapScore(a: Set<string>, b: Set<string>): number {
-  if (a.size === 0 || b.size === 0) return 0
-  let intersection = 0
-  for (const term of a) {
-    if (b.has(term)) intersection++
-  }
-  return intersection / Math.min(a.size, b.size)
-}
-
-export function scoreArtifactOverlap(
-  draft: ArtifactDraft,
-  existing: { name: string; description: string; content: string },
-): number {
-  const draftTerms = terms(
-    `${draft.name} ${draft.description} ${draft.content}`,
-  )
-  const existingTerms = terms(
-    `${existing.name} ${existing.description} ${existing.content}`,
-  )
-  return overlapScore(draftTerms, existingTerms)
 }

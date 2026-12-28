@@ -1,6 +1,6 @@
 import { feature } from 'bun:bundle'
 import type { BetaToolUseBlock } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
-import { randomUUID } from 'crypto'
+import { randomUUID } from 'node:crypto'
 import { getIsNonInteractiveSession } from 'src/bootstrap/state.js'
 import {
   FORK_BOILERPLATE_TAG,

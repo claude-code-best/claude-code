@@ -5,9 +5,9 @@ import type {
   ReadableLogRecord,
 } from '@opentelemetry/sdk-logs'
 import axios from 'axios'
-import { randomUUID } from 'crypto'
-import { appendFile, mkdir, readdir, unlink, writeFile } from 'fs/promises'
-import * as path from 'path'
+import { randomUUID } from 'node:crypto'
+import { appendFile, mkdir, readdir, unlink, writeFile } from 'node:fs/promises'
+import * as path from 'node:path'
 import type { CoreUserData } from 'src/utils/user.js'
 import {
   getIsNonInteractiveSession,
@@ -30,7 +30,7 @@ import { logError } from '../../utils/log.js'
 import { sleep } from '../../utils/sleep.js'
 import { jsonStringify } from '../../utils/slowOperations.js'
 import { getClaudeCodeUserAgent } from '../../utils/userAgent.js'
-import { isOAuthTokenExpired } from '../oauth/client.js'
+import { isOAuthTokenExpired } from '../oauth/tokenPolicy.js'
 import { stripProtoFields } from './index.js'
 import { type EventMetadata, to1PEventFormat } from './metadata.js'
 

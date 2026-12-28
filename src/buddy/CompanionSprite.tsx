@@ -1,6 +1,7 @@
 import { feature } from 'bun:bundle';
 import figures from 'figures';
-import React, { useEffect, useRef, useState } from 'react';
+import type React from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTerminalSize } from '../hooks/useTerminalSize.js';
 import { Box, Text, stringWidth } from '@anthropic/ink';
 import { useAppState, useSetAppState } from '../state/AppState.js';

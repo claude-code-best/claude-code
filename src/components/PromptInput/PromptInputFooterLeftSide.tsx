@@ -7,7 +7,7 @@ const coordinatorModule = feature('COORDINATOR_MODE')
   : undefined;
 /* eslint-enable @typescript-eslint/no-require-imports */
 import { Box, Text, Link } from '@anthropic/ink';
-import * as React from 'react';
+import type * as React from 'react';
 import figures from 'figures';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { VimMode, PromptInputMode } from '../../types/textInputTypes.js';

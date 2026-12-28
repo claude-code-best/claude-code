@@ -1,4 +1,5 @@
-import React, { createContext, useMemo, useSyncExternalStore } from 'react';
+import type React from 'react';
+import { createContext, useMemo, useSyncExternalStore } from 'react';
 import {
   getTerminalFocused,
   getTerminalFocusState,

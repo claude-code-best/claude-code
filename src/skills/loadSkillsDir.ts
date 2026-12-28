@@ -1,4 +1,4 @@
-import { realpath } from 'fs/promises'
+import { realpath } from 'node:fs/promises'
 import ignore from 'ignore'
 import memoize from 'lodash-es/memoize.js'
 import {
@@ -8,7 +8,7 @@ import {
   join,
   sep as pathSep,
   relative,
-} from 'path'
+} from 'node:path'
 import {
   getAdditionalDirectoriesForClaudeMd,
   getSessionId,

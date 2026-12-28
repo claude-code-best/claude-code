@@ -1,5 +1,6 @@
-import React from 'react';
-import { Box, Text } from '../index.js';
+import type React from 'react';
+import Box from './ThemedBox.js';
+import Text from './ThemedText.js';
 
 type Props = {
   query: string;

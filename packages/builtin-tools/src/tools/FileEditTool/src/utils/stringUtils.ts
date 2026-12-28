@@ -1,2 +1,2 @@
-// Auto-generated type stub — replace with real implementation
-export type countCharInString = any
+export type countCharInString =
+  typeof import('src/utils/stringUtils.js').countCharInString

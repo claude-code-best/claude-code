@@ -1,7 +1,7 @@
 import { feature } from 'bun:bundle';
-import { spawnSync } from 'child_process';
+import { spawnSync } from 'node:child_process';
 import sample from 'lodash-es/sample.js';
-import * as React from 'react';
+import type * as React from 'react';
 import { ExitFlow } from '../../components/ExitFlow.js';
 import type { LocalJSXCommandOnDone } from '../../types/command.js';
 import { isBgSession } from '../../utils/concurrentSessions.js';

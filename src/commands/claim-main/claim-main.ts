@@ -31,7 +31,7 @@ export const call: LocalCommandCall = async (_args, context) => {
     }
   }
 
-  const { hostname } = require('os') as typeof import('os')
+  const { hostname } = require('node:os') as typeof import('os')
 
   const entry = {
     id: myName,

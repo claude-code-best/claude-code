@@ -8,7 +8,7 @@ import {
 
 describe('getXDGStateHome', () => {
   test('returns ~/.local/state by default', () => {
-    const result = getXDGStateHome({ homedir: '/home/user' })
+    const result = getXDGStateHome({ homedir: '/home/user', env: {} })
     expect(result).toBe('/home/user/.local/state')
   })
 
@@ -21,14 +21,14 @@ describe('getXDGStateHome', () => {
   })
 
   test('uses custom homedir from options', () => {
-    const result = getXDGStateHome({ homedir: '/opt/home' })
+    const result = getXDGStateHome({ homedir: '/opt/home', env: {} })
     expect(result).toBe('/opt/home/.local/state')
   })
 })
 
 describe('getXDGCacheHome', () => {
   test('returns ~/.cache by default', () => {
-    const result = getXDGCacheHome({ homedir: '/home/user' })
+    const result = getXDGCacheHome({ homedir: '/home/user', env: {} })
     expect(result).toBe('/home/user/.cache')
   })
 
@@ -43,7 +43,7 @@ describe('getXDGCacheHome', () => {
 
 describe('getXDGDataHome', () => {
   test('returns ~/.local/share by default', () => {
-    const result = getXDGDataHome({ homedir: '/home/user' })
+    const result = getXDGDataHome({ homedir: '/home/user', env: {} })
     expect(result).toBe('/home/user/.local/share')
   })
 
@@ -71,14 +71,18 @@ describe('getUserBinDir', () => {
 describe('path construction', () => {
   test('all paths end with correct subdirectory', () => {
     const home = '/home/test'
-    expect(getXDGStateHome({ homedir: home })).toMatch(/\.local\/state$/)
-    expect(getXDGCacheHome({ homedir: home })).toMatch(/\.cache$/)
-    expect(getXDGDataHome({ homedir: home })).toMatch(/\.local\/share$/)
+    expect(getXDGStateHome({ homedir: home, env: {} })).toMatch(
+      /\.local\/state$/,
+    )
+    expect(getXDGCacheHome({ homedir: home, env: {} })).toMatch(/\.cache$/)
+    expect(getXDGDataHome({ homedir: home, env: {} })).toMatch(
+      /\.local\/share$/,
+    )
     expect(getUserBinDir({ homedir: home })).toMatch(/\.local\/bin$/)
   })
 
   test('respects HOME via homedir override', () => {
-    const result = getXDGStateHome({ homedir: '/Users/me' })
+    const result = getXDGStateHome({ homedir: '/Users/me', env: {} })
     expect(result).toBe('/Users/me/.local/state')
   })
 })

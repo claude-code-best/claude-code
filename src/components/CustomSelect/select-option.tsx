@@ -1,4 +1,5 @@
-import React, { type ReactNode } from 'react';
+import type React from 'react';
+import type { ReactNode } from 'react';
 import { ListItem } from '@anthropic/ink';
 
 export type SelectOptionProps = {

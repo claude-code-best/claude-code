@@ -1,12 +1,7 @@
 import { describe, expect, test, mock } from 'bun:test'
 import { createMcpManager } from '../manager.js'
-import type { McpManager } from '../manager.js'
 import type { McpClientDependencies } from '../interfaces.js'
-import type {
-  ScopedMcpServerConfig,
-  MCPServerConnection,
-  ConnectedMCPServer,
-} from '../types.js'
+import type { ScopedMcpServerConfig, ConnectedMCPServer } from '../types.js'
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js'
 
 function createMockDeps(): McpClientDependencies {
@@ -46,7 +41,7 @@ describe('createMcpManager', () => {
   })
 
   test('connect calls connectFn and emits connected event', async () => {
-    const manager = createMcpManager(createMockDeps()) as any
+    const manager = createMcpManager(createMockDeps())
     let connectedEvent: string | null = null
     manager.on('connected', (name: string) => {
       connectedEvent = name
@@ -85,7 +80,7 @@ describe('createMcpManager', () => {
   })
 
   test('disconnect calls cleanup and emits disconnected', async () => {
-    const manager = createMcpManager(createMockDeps()) as any
+    const manager = createMcpManager(createMockDeps())
     let disconnected = false
     manager.on('disconnected', () => {
       disconnected = true
@@ -116,13 +111,27 @@ describe('createMcpManager', () => {
     expect(manager.getConnections().size).toBe(0)
   })
 
-  test('on/off event handling', () => {
-    const manager = createMcpManager(createMockDeps()) as any
-    const handler = mock(() => {})
-    manager.on('error', handler)
-    manager.off('error', handler)
-    // No crash — just verifying it works
-    expect(true).toBe(true)
+  test('detaches only the requested handler and isolates listener failures', async () => {
+    const deps = createMockDeps()
+    const manager = createMcpManager(deps)
+    const registered = mock((_name: string, _cause: Error) => {})
+    const removed = mock(() => {})
+    manager.on('error', removed)
+    manager.on('error', () => {
+      throw new Error('handler error')
+    })
+    manager.on('error', registered)
+    manager.off('error', removed)
+    const failure = new Error('transport error')
+    manager.setConnectFn(async () => {
+      throw failure
+    })
+    await expect(
+      manager.connect('test', { command: 'test', args: [] }),
+    ).rejects.toThrow('transport error')
+    expect(deps.logger.error).toHaveBeenCalledTimes(1)
+    expect(registered).toHaveBeenCalledWith('test', failure)
+    expect(removed).not.toHaveBeenCalled()
   })
 
   test('getTools returns empty array for unknown server', () => {

@@ -51,8 +51,10 @@ function buildWorkflowTool(): Tool {
       return { data: result.data }
     },
     renderToolUseMessage: input => descriptor().renderToolUseMessage(input),
-    mapToolResultToToolResultBlockParam: (data, toolUseId) =>
-      descriptor().mapToolResultToToolResultBlockParam(data, toolUseId),
+    mapToolResultToToolResultBlockParam: (
+      data: { output: string },
+      toolUseId,
+    ) => descriptor().mapToolResultToToolResultBlockParam(data, toolUseId),
   })
 }
 

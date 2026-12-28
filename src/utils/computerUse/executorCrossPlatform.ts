@@ -39,6 +39,7 @@ import { sleep } from '../sleep.js'
 import { CLI_CU_CAPABILITIES, CLI_HOST_BUNDLE_ID } from './common.js'
 import { validateHwnd } from './win32/shared.js'
 import { loadPlatform } from './platforms/index.js'
+import { isWindowAction } from './platforms/types.js'
 
 // ---------------------------------------------------------------------------
 // Helpers for HWND-bound mode
@@ -490,12 +491,12 @@ $i = New-Object MUp+INPUT; $i.type=0; $i.mi.dwFlags=0x0004; [MUp]::SendInput(1, 
         await sleep(16)
       }
       // mouseDown
-      await (this as any).mouseDown()
+      await this.mouseDown()
       await sleep(50)
       await platform.input.moveMouse(to.x, to.y)
       await sleep(16)
       // mouseUp
-      await (this as any).mouseUp()
+      await this.mouseUp()
     },
 
     async scroll(
@@ -556,8 +557,8 @@ $i = New-Object MUp+INPUT; $i.type=0; $i.mi.dwFlags=0x0004; [MUp]::SendInput(1, 
 
     // ── Window management (Windows only) ──────────────────────────────
     async manageWindow(action: string, opts?): Promise<boolean> {
-      if (!platform.windowManagement) return false
-      const result = platform.windowManagement.manageWindow(action as any, opts)
+      if (!platform.windowManagement || !isWindowAction(action)) return false
+      const result = platform.windowManagement.manageWindow(action, opts)
       // Invalidate NC offset cache on window state change
       _ncOffset = null
       _ncOffsetHwnd = null
@@ -1064,11 +1065,9 @@ $i = New-Object MUp+INPUT; $i.type=0; $i.mi.dwFlags=0x0004; [MUp]::SendInput(1, 
         const { clickElement: uiaClick } =
           require('./win32/uiAutomation.js') as typeof import('./win32/uiAutomation.js')
         // Get window title for UIA lookup
-        const windows = require('./win32/windowEnum.js').listWindows() as {
-          hwnd: string
-          title: string
-        }[]
-        const win = windows.find((w: any) => w.hwnd === hwnd)
+        const { listWindows } =
+          require('./win32/windowEnum.js') as typeof import('./win32/windowEnum.js')
+        const win = listWindows().find(w => w.hwnd === hwnd)
         if (win && node.automationId) {
           if (uiaClick(win.title, node.automationId)) return true
         }
@@ -1100,11 +1099,9 @@ $i = New-Object MUp+INPUT; $i.type=0; $i.mi.dwFlags=0x0004; [MUp]::SendInput(1, 
         if (!hwnd) return false
 
         // Try UIA ValuePattern directly
-        const windows = require('./win32/windowEnum.js').listWindows() as {
-          hwnd: string
-          title: string
-        }[]
-        const win = windows.find((w: any) => w.hwnd === hwnd)
+        const { listWindows } =
+          require('./win32/windowEnum.js') as typeof import('./win32/windowEnum.js')
+        const win = listWindows().find(w => w.hwnd === hwnd)
         if (win) {
           const { setValue, findElement } =
             require('./win32/uiAutomation.js') as typeof import('./win32/uiAutomation.js')

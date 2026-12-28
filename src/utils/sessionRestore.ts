@@ -1,6 +1,6 @@
 import { feature } from 'bun:bundle'
-import type { UUID } from 'crypto'
-import { dirname } from 'path'
+import type { UUID } from 'node:crypto'
+import { dirname } from 'node:path'
 import {
   getMainLoopModelOverride,
   getSessionId,
@@ -78,15 +78,16 @@ function extractTodosFromTranscript(messages: Message[]): TodoList {
   for (let i = messages.length - 1; i >= 0; i--) {
     const msg = messages[i]
     if (msg?.type !== 'assistant') continue
-    const toolUse = (msg.message!.content as any[]).find(
+    const content = msg.message?.content
+    if (!Array.isArray(content)) continue
+    const toolUse = content.find(
       block => block.type === 'tool_use' && block.name === TODO_WRITE_TOOL_NAME,
     )
     if (!toolUse || toolUse.type !== 'tool_use') continue
     const input = toolUse.input
-    if (input === null || typeof input !== 'object') return []
-    const parsed = TodoListSchema().safeParse(
-      (input as Record<string, unknown>).todos,
-    )
+    if (input === null || typeof input !== 'object' || !('todos' in input))
+      return []
+    const parsed = TodoListSchema().safeParse(input.todos)
     return parsed.success ? parsed.data : []
   }
   return []

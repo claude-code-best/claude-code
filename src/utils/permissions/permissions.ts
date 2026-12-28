@@ -412,7 +412,7 @@ async function runPermissionRequestHooksForHeadlessAgent(
       input,
       context,
       permissionMode,
-      suggestions as any,
+      suggestions,
       context.abortController.signal,
     )) {
       if (!hookResult.permissionRequestResult) {
@@ -422,13 +422,14 @@ async function runPermissionRequestHooksForHeadlessAgent(
       if (decision.behavior === 'allow') {
         const finalInput = decision.updatedInput ?? input
         // Persist permission updates if provided
-        if (decision.updatedPermissions?.length) {
-          persistPermissionUpdates(decision.updatedPermissions as any)
+        const updates = decision.updatedPermissions
+        if (updates?.length) {
+          persistPermissionUpdates(updates)
           context.setAppState(prev => ({
             ...prev,
             toolPermissionContext: applyPermissionUpdates(
               prev.toolPermissionContext,
-              decision.updatedPermissions as any,
+              updates,
             ),
           }))
         }

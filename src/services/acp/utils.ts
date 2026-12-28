@@ -2,7 +2,7 @@
  * Shared utilities for the ACP service.
  * Ported from claude-agent-acp-main/src/utils.ts and acp-agent.ts helpers.
  */
-import { Writable } from 'node:stream'
+import type { Writable } from 'node:stream'
 import type { PermissionMode } from '../../entrypoints/sdk/coreTypes.generated.js'
 
 // ── Pushable ──────────────────────────────────────────────────────

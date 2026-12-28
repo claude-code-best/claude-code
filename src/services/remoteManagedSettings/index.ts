@@ -13,8 +13,8 @@
  */
 
 import axios from 'axios'
-import { createHash } from 'crypto'
-import { open, unlink } from 'fs/promises'
+import { createHash } from 'node:crypto'
+import { open, unlink } from 'node:fs/promises'
 import { getOauthConfig, OAUTH_BETA_HEADER } from '../../constants/oauth.js'
 import {
   checkAndRefreshOAuthTokenIfNeeded,
@@ -47,6 +47,8 @@ import {
   type RemoteManagedSettingsFetchResult,
   RemoteManagedSettingsResponseSchema,
 } from './types.js'
+
+export { withManagedSettingsTerminal } from './securityCheck.jsx'
 
 // Constants
 const SETTINGS_TIMEOUT_MS = 10000 // 10 seconds for settings fetch

@@ -36,3 +36,19 @@ export function isAnalyticsDisabled(): boolean {
 export function isFeedbackSurveyDisabled(): boolean {
   return process.env.NODE_ENV === 'test' || isTelemetryDisabled()
 }
+
+/**
+ * Check if 1P event logging is enabled.
+ * Respects the same opt-outs as other analytics sinks:
+ * - Test environment
+ * - Third-party cloud providers (Bedrock/Vertex)
+ * - Global telemetry opt-outs
+ * - Non-essential traffic disabled
+ *
+ * Note: Unlike BigQuery metrics, event logging does NOT check organization-level
+ * metrics opt-out via API. It follows the same pattern as Statsig event logging.
+ */
+export function is1PEventLoggingEnabled(): boolean {
+  // Respect standard analytics opt-outs
+  return !isAnalyticsDisabled()
+}

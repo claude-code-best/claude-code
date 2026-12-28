@@ -1,6 +1,5 @@
-import { randomUUID } from 'crypto'
+import { randomUUID } from 'node:crypto'
 import type { ContentBlockParam } from '@anthropic-ai/sdk/resources/messages.mjs'
-import type { ToolUseConfirm } from '../components/permissions/PermissionRequest.js'
 import type {
   PipeMessage,
   PipePermissionRequestPayload,
@@ -46,7 +45,12 @@ function getPipeSender(): ((message: PipeMessage) => void) | null {
 }
 
 export function tryRelayPipePermissionRequest(
-  toolUseConfirm: ToolUseConfirm,
+  toolUseConfirm: Omit<
+    PipePermissionRequestPayload,
+    'requestId' | 'toolName'
+  > & {
+    tool: { name: string }
+  },
   onResponse: (payload: PipePermissionResponsePayload) => void,
 ): string | null {
   if (_relayMuted) return null
@@ -59,7 +63,7 @@ export function tryRelayPipePermissionRequest(
     toolName: toolUseConfirm.tool.name,
     toolUseID: toolUseConfirm.toolUseID,
     description: toolUseConfirm.description,
-    input: toolUseConfirm.input as Record<string, unknown>,
+    input: toolUseConfirm.input,
     permissionResult: toolUseConfirm.permissionResult,
     permissionPromptStartTimeMs: toolUseConfirm.permissionPromptStartTimeMs,
   }

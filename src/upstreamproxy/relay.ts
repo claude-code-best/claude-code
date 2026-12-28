@@ -53,54 +53,8 @@ const MAX_CHUNK_BYTES = 512 * 1024
 // Sidecar idle timeout is 50s; ping well inside that.
 const PING_INTERVAL_MS = 30_000
 
-/**
- * Encode an UpstreamProxyChunk protobuf message by hand.
- *
- * For `message UpstreamProxyChunk { bytes data = 1; }` the wire format is:
- *   tag = (field_number << 3) | wire_type = (1 << 3) | 2 = 0x0a
- *   followed by varint length, followed by the bytes.
- *
- * protobufjs would be the general answer; for a single-field bytes message
- * the hand encoding is 10 lines and avoids a runtime dep in the hot path.
- */
-export function encodeChunk(data: Uint8Array): Uint8Array {
-  const len = data.length
-  // varint encoding of length — most chunks fit in 1–3 length bytes
-  const varint: number[] = []
-  let n = len
-  while (n > 0x7f) {
-    varint.push((n & 0x7f) | 0x80)
-    n >>>= 7
-  }
-  varint.push(n)
-  const out = new Uint8Array(1 + varint.length + len)
-  out[0] = 0x0a
-  out.set(varint, 1)
-  out.set(data, 1 + varint.length)
-  return out
-}
-
-/**
- * Decode an UpstreamProxyChunk. Returns the data field, or null if malformed.
- * Tolerates the server sending a zero-length chunk (keepalive semantics).
- */
-export function decodeChunk(buf: Uint8Array): Uint8Array | null {
-  if (buf.length === 0) return new Uint8Array(0)
-  if (buf[0] !== 0x0a) return null
-  let len = 0
-  let shift = 0
-  let i = 1
-  while (i < buf.length) {
-    const b = buf[i]!
-    len |= (b & 0x7f) << shift
-    i++
-    if ((b & 0x80) === 0) break
-    shift += 7
-    if (shift > 28) return null
-  }
-  if (i + len > buf.length) return null
-  return buf.subarray(i, i + len)
-}
+export { decodeChunk, encodeChunk } from './chunkCodec.js'
+import { decodeChunk, encodeChunk } from './chunkCodec.js'
 
 export type UpstreamProxyRelay = {
   port: number
@@ -381,7 +335,7 @@ function openTunnel(
     // responds with its own "HTTP/1.1 200" over the tunnel; we just pipe it.
     const head =
       `${connectLine}\r\n` + `Proxy-Authorization: ${authHeader}\r\n` + `\r\n`
-    ws.send(encodeChunk(new Uint8Array(Buffer.from(head, 'utf8'))) as any)
+    ws.send(encodeChunk(new Uint8Array(Buffer.from(head, 'utf8'))))
     // Flush anything that arrived while the WS handshake was in flight —
     // trailing bytes from the CONNECT packet and any data() callbacks that
     // fired before onopen.
@@ -429,7 +383,7 @@ function openTunnel(
 
 function sendKeepalive(ws: WebSocketLike): void {
   if (ws.readyState === WebSocket.OPEN) {
-    ws.send(encodeChunk(new Uint8Array(0)) as any)
+    ws.send(encodeChunk(new Uint8Array(0)))
   }
 }
 
@@ -437,7 +391,7 @@ function forwardToWs(ws: WebSocketLike, data: Buffer): void {
   if (ws.readyState !== WebSocket.OPEN) return
   for (let off = 0; off < data.length; off += MAX_CHUNK_BYTES) {
     const slice = new Uint8Array(data.subarray(off, off + MAX_CHUNK_BYTES))
-    ws.send(encodeChunk(slice) as any)
+    ws.send(encodeChunk(slice))
   }
 }
 

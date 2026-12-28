@@ -1,5 +1,5 @@
-import { readFileSync, writeFileSync, mkdirSync, unlinkSync } from 'fs'
-import { join, dirname } from 'path'
+import { readFileSync, writeFileSync, mkdirSync, unlinkSync } from 'node:fs'
+import { join, dirname } from 'node:path'
 import { getClaudeConfigHomeDir } from '../utils/envUtils.js'
 
 /**

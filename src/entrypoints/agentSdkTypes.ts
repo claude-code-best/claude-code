@@ -9,11 +9,6 @@
  * sdk/controlTypes.ts directly.
  */
 
-import type {
-  CallToolResult,
-  ToolAnnotations,
-} from '@modelcontextprotocol/sdk/types.js'
-
 // Control protocol types for SDK builders (bridge subpath consumers)
 /** @alpha */
 export type {
@@ -34,33 +29,15 @@ export * from './sdk/toolTypes.js'
 // Functions
 // ============================================================================
 
+import type { SDKSessionInfo } from './sdk/coreTypes.js'
 import type {
-  SDKResultMessage,
-  SDKSessionInfo,
-  SDKUserMessage,
-} from './sdk/coreTypes.js'
-// Import types needed for function signatures
-import type {
-  AnyZodRawShape,
   ForkSessionOptions,
   ForkSessionResult,
   GetSessionInfoOptions,
-  GetSessionMessagesOptions,
-  InferShape,
-  InternalOptions,
-  InternalQuery,
   ListSessionsOptions,
-  McpSdkServerConfigWithInstance,
-  Options,
-  Query,
-  SDKSession,
-  SDKSessionOptions,
-  SdkMcpToolDefinition,
-  SessionMessage,
   SessionMutationOptions,
 } from './sdk/runtimeTypes.js'
-// 与 settings / hooks schema 共用的钩子事件与 SessionEnd 退出原因字面量表
-import { EXIT_REASONS, HOOK_EVENTS } from './sdk/coreSchemas.js'
+import type { EXIT_REASONS, HOOK_EVENTS } from './sdk/events.js'
 
 export type {
   ListSessionsOptions,

@@ -211,3 +211,39 @@ describe('SSE Writer', () => {
     })
   })
 })
+
+describe('event stream ownership', () => {
+  test('cancelling the response immediately releases its subscription', async () => {
+    const app = new Hono()
+    app.get('/', c => createSSEStream(c, 'cancelled'))
+    const response = await app.request('/')
+    const bus = getEventBus('cancelled')
+    expect(bus.subscriberCount()).toBe(1)
+    await response.body?.cancel()
+    expect(bus.subscriberCount()).toBe(0)
+    removeEventBus('cancelled')
+  })
+  test('writers on the same request own different controllers', async () => {
+    const app = new Hono()
+    app.get('/', c => {
+      const first = createSSEWriter(c)
+      const second = createSSEWriter(c)
+      second.close()
+      first.send({
+        id: 'e',
+        sessionId: 's',
+        type: 'user',
+        direction: 'inbound',
+        seqNum: 1,
+        payload: 'ok',
+        createdAt: 0,
+      })
+      first.close()
+      first.close()
+      return new Response(first.stream)
+    })
+    expect(await (await app.request('/')).text()).toBe(
+      'id: 1\nevent: message\ndata: {"type":"user","payload":"ok","direction":"inbound","seqNum":1}\n\n',
+    )
+  })
+})

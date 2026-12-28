@@ -1,5 +1,5 @@
 import type { z } from 'zod/v4'
-import { LspServerConfigSchema } from '../../utils/plugins/schemas.js'
+import type { LspServerConfigSchema } from '../../utils/plugins/schemas.js'
 
 /** 插件 manifest / `.lsp.json` 中的单条 LSP 服务器配置（由 Zod schema 推导）。 */
 export type LspServerConfig = z.infer<ReturnType<typeof LspServerConfigSchema>>

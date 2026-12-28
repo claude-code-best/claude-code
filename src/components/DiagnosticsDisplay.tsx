@@ -1,4 +1,4 @@
-import { relative } from 'path';
+import { relative } from 'node:path';
 import React from 'react';
 import { Box, Text } from '@anthropic/ink';
 import { DiagnosticTrackingService } from '../services/diagnosticTracking.js';

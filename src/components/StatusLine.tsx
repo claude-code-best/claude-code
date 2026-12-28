@@ -1,5 +1,5 @@
 import { feature } from 'bun:bundle';
-import * as React from 'react';
+import type * as React from 'react';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { logEvent } from 'src/services/analytics/index.js';
 import { useAppState, useSetAppState } from 'src/state/AppState.js';

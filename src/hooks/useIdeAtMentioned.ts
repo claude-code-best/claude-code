@@ -47,7 +47,7 @@ export function useIdeAtMentioned(
     // If we found a connected IDE client, register our handler
     if (ideClient) {
       ideClient.client.setNotificationHandler(
-        AtMentionedSchema() as any,
+        AtMentionedSchema(),
         notification => {
           if (ideClientRef.current !== ideClient) {
             return

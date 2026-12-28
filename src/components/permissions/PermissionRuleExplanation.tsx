@@ -1,6 +1,6 @@
 import { feature } from 'bun:bundle';
 import chalk from 'chalk';
-import React from 'react';
+import type React from 'react';
 import { Ansi, Box, Text } from '@anthropic/ink';
 import ThemedText from '../design-system/ThemedText.js';
 import { useAppState } from '../../state/AppState.js';

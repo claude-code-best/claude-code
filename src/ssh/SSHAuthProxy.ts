@@ -1,5 +1,5 @@
-import { randomUUID } from 'crypto'
-import { unlinkSync } from 'fs'
+import { randomUUID } from 'node:crypto'
+import { unlinkSync } from 'node:fs'
 import { getClaudeAIOAuthTokens } from 'src/utils/auth.js'
 import { getOauthConfig } from 'src/constants/oauth.js'
 import { logForDebugging } from 'src/utils/debug.js'

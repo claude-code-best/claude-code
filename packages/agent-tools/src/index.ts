@@ -16,3 +16,4 @@ export type {
 } from './types.js'
 
 export { findToolByName, toolMatchesName } from './registry.js'
+export { mergeToolPool, selectTools } from './pool.js'

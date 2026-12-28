@@ -1,5 +1,5 @@
 import figures from 'figures';
-import * as React from 'react';
+import type * as React from 'react';
 import { Box, Text, StatusIcon } from '@anthropic/ink';
 import type { ContextSuggestion } from '../utils/contextSuggestions.js';
 import { formatTokens } from '../utils/format.js';

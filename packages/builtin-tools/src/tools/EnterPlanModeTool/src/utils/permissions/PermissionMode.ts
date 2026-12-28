@@ -1,2 +1,2 @@
-// Auto-generated type stub — replace with real implementation
-export type getModeColor = any
+export type getModeColor =
+  typeof import('src/utils/permissions/PermissionMode.js').getModeColor

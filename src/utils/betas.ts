@@ -1,5 +1,6 @@
 import { feature } from 'bun:bundle'
-import memoize from 'lodash-es/memoize.js'
+import { memoizeBetas } from './betaHeaderCache.js'
+export { clearBetasCaches } from './betaHeaderCache.js'
 import {
   checkStatsigFeatureGate_CACHED_MAY_BE_STALE,
   getFeatureValue_CACHED_MAY_BE_STALE,
@@ -199,7 +200,7 @@ export function shouldUseGlobalCacheScope(): boolean {
   )
 }
 
-export const getAllModelBetas = memoize((model: string): string[] => {
+export const getAllModelBetas = memoizeBetas((model: string): string[] => {
   const betaHeaders = []
   const isHaiku = getCanonicalName(model).includes('haiku')
   const provider = getAPIProvider()
@@ -317,7 +318,7 @@ export const getAllModelBetas = memoize((model: string): string[] => {
   return betaHeaders
 })
 
-export const getModelBetas = memoize((model: string): string[] => {
+export const getModelBetas = memoizeBetas((model: string): string[] => {
   const modelBetas = getAllModelBetas(model)
   if (getAPIProvider() === 'bedrock') {
     return modelBetas.filter(b => !BEDROCK_EXTRA_PARAMS_HEADERS.has(b))
@@ -325,7 +326,7 @@ export const getModelBetas = memoize((model: string): string[] => {
   return modelBetas
 })
 
-export const getBedrockExtraBodyParamsBetas = memoize(
+export const getBedrockExtraBodyParamsBetas = memoizeBetas(
   (model: string): string[] => {
     const modelBetas = getAllModelBetas(model)
     return modelBetas.filter(b => BEDROCK_EXTRA_PARAMS_HEADERS.has(b))
@@ -374,10 +375,4 @@ export function getMergedBetas(
 
   // Merge SDK betas without duplicates (already filtered by filterAllowedSdkBetas)
   return [...baseBetas, ...sdkBetas.filter(b => !baseBetas.includes(b))]
-}
-
-export function clearBetasCaches(): void {
-  getAllModelBetas.cache?.clear?.()
-  getModelBetas.cache?.clear?.()
-  getBedrockExtraBodyParamsBetas.cache?.clear?.()
 }

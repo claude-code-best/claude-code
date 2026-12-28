@@ -1,7 +1,8 @@
 import { feature } from 'bun:bundle';
-import type { UUID } from 'crypto';
+import type { UUID } from 'node:crypto';
 import figures from 'figures';
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type React from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNotifications } from 'src/context/notifications.js';
 import {
   type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,

@@ -20,9 +20,31 @@ describe('getLanIPs', () => {
     expect(ips).not.toContain('127.0.0.1')
   })
 
-  test('may be empty in isolated environments', () => {
-    // This test just ensures it doesn't throw
-    const ips = getLanIPs()
-    expect(ips.length).toBeGreaterThanOrEqual(0)
+  test('falls back to no LAN aliases if interface discovery fails', () => {
+    const ips = getLanIPs(() => {
+      throw new Error('getifaddrs is unavailable')
+    })
+    expect(ips).toEqual([])
+  })
+
+  test('keeps external IPv4 aliases and ignores loopback and IPv6', () => {
+    const fields = {
+      mac: '00:00:00:00:00:00',
+      netmask: '255.255.255.0',
+      cidr: null,
+      internal: false,
+    }
+    expect(
+      getLanIPs(() => ({
+        missing: undefined,
+        eth0: [
+          { ...fields, family: 'IPv4', address: '192.0.2.10' },
+          { ...fields, family: 'IPv6', address: '2001:db8::1', scopeid: 0 },
+        ],
+        lo: [
+          { ...fields, family: 'IPv4', address: '127.0.0.1', internal: true },
+        ],
+      })),
+    ).toEqual(['192.0.2.10'])
   })
 })

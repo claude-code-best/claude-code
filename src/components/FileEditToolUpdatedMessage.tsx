@@ -1,5 +1,5 @@
 import type { StructuredPatchHunk } from 'diff';
-import * as React from 'react';
+import type * as React from 'react';
 import { useTerminalSize } from '../hooks/useTerminalSize.js';
 import { Box, Text } from '@anthropic/ink';
 import { count } from '../utils/array.js';

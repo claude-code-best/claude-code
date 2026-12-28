@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { Box, Text, stringWidth } from '@anthropic/ink';
 import type { NormalizedMessage } from '../types/message.js';
 

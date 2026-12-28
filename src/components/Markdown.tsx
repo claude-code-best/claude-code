@@ -1,5 +1,6 @@
 import { marked, type Token, type Tokens } from 'marked';
-import React, { Suspense, use, useMemo, useRef } from 'react';
+import type React from 'react';
+import { Suspense, use, useMemo, useRef } from 'react';
 import { LRUCache } from 'lru-cache';
 import { useSettings } from '../hooks/useSettings.js';
 import { Ansi, Box, useTheme } from '@anthropic/ink';

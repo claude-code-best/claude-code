@@ -163,7 +163,7 @@ export async function exportHandler(
   source: string,
   outputFile: string,
 ): Promise<void> {
-  const { writeFile, readFile } = await import('fs/promises')
+  const { writeFile, readFile } = await import('node:fs/promises')
   const logs = await getRecentActivity()
 
   // Try as index first

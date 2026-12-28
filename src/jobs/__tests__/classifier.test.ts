@@ -7,9 +7,15 @@
  * classifier.ts takes jobDir as a parameter, so no envUtils mock needed.
  */
 import { describe, expect, test, beforeEach, afterAll } from 'bun:test'
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'fs'
-import { join } from 'path'
-import { tmpdir } from 'os'
+import {
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+  rmSync,
+} from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 import type { AssistantMessage } from '../../types/message.js'
 import { classifyAndWriteState } from '../classifier.js'
 

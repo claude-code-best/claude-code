@@ -1,4 +1,5 @@
-import React, { useContext, useRef } from 'react';
+import type React from 'react';
+import { useContext, useRef } from 'react';
 import { useTerminalViewport, Box } from '@anthropic/ink';
 import { InVirtualListContext } from './messageActions.js';
 

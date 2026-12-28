@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import stripAnsi from 'strip-ansi';
 import { Box, Text } from '@anthropic/ink';
 import { formatFileSize } from '../../utils/format.js';

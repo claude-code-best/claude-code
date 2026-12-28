@@ -1,5 +1,6 @@
-import { basename, relative } from 'path';
-import React, { useMemo } from 'react';
+import { basename, relative } from 'node:path';
+import type React from 'react';
+import { useMemo } from 'react';
 import type { z } from 'zod/v4';
 import { Text } from '@anthropic/ink';
 import { FileWriteTool } from '@claude-code-best/builtin-tools/tools/FileWriteTool/FileWriteTool.js';

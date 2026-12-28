@@ -1,2 +1,1 @@
-// Auto-generated type stub — replace with real implementation
-export type extractTag = any
+export type extractTag = typeof import('src/utils/messages.js').extractTag

@@ -136,23 +136,18 @@ async function isAppleTerminalBellDisabled(): Promise<boolean> {
     // Lazy-load plist (~280KB with xmlbuilder+@xmldom) — only hit on
     // Apple_Terminal with auto-channel, which is a small fraction of users.
     const plist = await import('plist')
-    const parsed: Record<string, unknown> = plist.parse(
-      defaultsOutput.stdout,
-    ) as any
-    const windowSettings = parsed?.['Window Settings'] as
-      | Record<string, unknown>
-      | undefined
-    const profileSettings = windowSettings?.[currentProfile] as
-      | Record<string, unknown>
-      | undefined
-
-    if (!profileSettings) {
-      return false
-    }
-
-    return profileSettings.Bell === false
+    const parsed = plist.parse(defaultsOutput.stdout)
+    if (!isDictionary(parsed)) return false
+    const windowSettings = parsed['Window Settings']
+    if (!isDictionary(windowSettings)) return false
+    const profile = windowSettings[currentProfile]
+    return isDictionary(profile) && profile.Bell === false
   } catch (error) {
     logError(error)
     return false
   }
+}
+
+function isDictionary(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

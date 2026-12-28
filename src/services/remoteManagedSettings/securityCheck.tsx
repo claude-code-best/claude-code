@@ -1,85 +1,61 @@
 import { getIsInteractive } from '../../bootstrap/state.js';
-import { ManagedSettingsSecurityDialog } from '../../components/ManagedSettingsSecurityDialog/ManagedSettingsSecurityDialog.js';
-import {
-  extractDangerousSettings,
-  hasDangerousSettings,
-  hasDangerousSettingsChanged,
-} from '../../components/ManagedSettingsSecurityDialog/utils.js';
-import { wrappedRender as render } from '@anthropic/ink';
-import { KeybindingSetup } from '../../keybindings/KeybindingProviderSetup.js';
-import { AppStateProvider } from '../../state/AppState.js';
-import { gracefulShutdownSync } from '../../utils/gracefulShutdown.js';
-import { getBaseRenderOptions } from '../../utils/renderOptions.js';
+import { hasDangerousSettingsChanged } from '../../components/ManagedSettingsSecurityDialog/utils.js';
 import type { SettingsJson } from '../../utils/settings/types.js';
 import { logEvent } from '../analytics/index.js';
 
-export type SecurityCheckResult = 'approved' | 'rejected' | 'no_check_needed';
+export type ApprovalDecision = 'approved' | 'rejected';
+export type SecurityCheckResult = ApprovalDecision | 'no_check_needed';
 
-/**
- * Check if new remote managed settings contain dangerous settings that require user approval.
- * Shows a blocking dialog if dangerous settings have changed or been added.
- *
- * @param cachedSettings The current cached settings (may be null for first run)
- * @param newSettings The new settings fetched from the API
- * @returns 'approved' if user accepts, 'rejected' if user declines, 'no_check_needed' if no dangerous changes
- */
+// A fetch may finish while the CLI is mounting the REPL, or another fetch
+// may finish while a confirmation is visible. Serialize terminal ownership
+// only, never the network requests or the lifetime of the REPL.
+let terminalReady = Promise.resolve();
+
+export function withManagedSettingsTerminal<T>(operation: () => Promise<T>): Promise<T> {
+  const result = terminalReady.then(operation);
+  terminalReady = result.then(
+    () => undefined,
+    () => undefined,
+  );
+  return result;
+}
+
 export async function checkManagedSettingsSecurity(
   cachedSettings: SettingsJson | null,
   newSettings: SettingsJson | null,
 ): Promise<SecurityCheckResult> {
-  // If new settings don't have dangerous settings, no check needed
-  if (!newSettings || !hasDangerousSettings(extractDangerousSettings(newSettings))) {
+  if (!newSettings || !getIsInteractive() || !hasDangerousSettingsChanged(cachedSettings, newSettings)) {
     return 'no_check_needed';
   }
 
-  // If dangerous settings haven't changed, no check needed
-  if (!hasDangerousSettingsChanged(cachedSettings, newSettings)) {
-    return 'no_check_needed';
-  }
-
-  // Skip dialog in non-interactive mode (consistent with trust dialog behavior)
-  if (!getIsInteractive()) {
-    return 'no_check_needed';
-  }
-
-  // Log that dialog is being shown
-  logEvent('tengu_managed_settings_security_dialog_shown', {});
-
-  // Show blocking dialog
-  return new Promise<SecurityCheckResult>(resolve => {
-    void (async () => {
-      const { unmount } = await render(
-        <AppStateProvider>
-          <KeybindingSetup>
-            <ManagedSettingsSecurityDialog
-              settings={newSettings}
-              onAccept={() => {
-                logEvent('tengu_managed_settings_security_dialog_accepted', {});
-                unmount();
-                void resolve('approved');
-              }}
-              onReject={() => {
-                logEvent('tengu_managed_settings_security_dialog_rejected', {});
-                unmount();
-                void resolve('rejected');
-              }}
-            />
-          </KeybindingSetup>
-        </AppStateProvider>,
-        getBaseRenderOptions(false),
+  return withManagedSettingsTerminal(async () => {
+    logEvent('tengu_managed_settings_security_dialog_shown', {});
+    try {
+      const { promptForManagedSettings } = await import('./securityDialog.js');
+      const decision = await promptForManagedSettings(newSettings);
+      logEvent(
+        decision === 'approved'
+          ? 'tengu_managed_settings_security_dialog_accepted'
+          : 'tengu_managed_settings_security_dialog_rejected',
+        {},
       );
-    })();
+      return decision;
+    } catch {
+      // A failed import, render or cleanup must never authorize the update.
+      logEvent('tengu_managed_settings_security_dialog_failed', {});
+      return 'rejected' as const;
+    }
   });
 }
 
-/**
- * Handle the security check result by exiting if rejected
- * Returns true if we should continue, false if we should stop
- */
 export function handleSecurityCheckResult(result: SecurityCheckResult): boolean {
-  if (result === 'rejected') {
-    gracefulShutdownSync(1);
-    return false;
+  if (result === 'approved' || result === 'no_check_needed') {
+    return true;
   }
-  return true;
+
+  // Shutdown imports Ink. Keep it off the non-interactive startup path.
+  const { gracefulShutdownSync } =
+    require('../../utils/gracefulShutdown.js') as typeof import('../../utils/gracefulShutdown.js');
+  gracefulShutdownSync(1);
+  return false;
 }

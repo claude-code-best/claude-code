@@ -1,5 +1,5 @@
 import figures from 'figures';
-import React from 'react';
+import type React from 'react';
 import { Box, Text } from '@anthropic/ink';
 import type { PastedContent } from '../../utils/config.js';
 import type { ImageDimensions } from '../../utils/imageResizer.js';

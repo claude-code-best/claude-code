@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test'
-import { getAllBaseTools, parseToolPreset, getTools } from '../../src/tools.ts'
+import { z } from 'zod/v4'
+import { getAllBaseTools, parseToolPreset, getTools } from '../../src/tools.js'
 import {
   findToolByName,
   getEmptyToolPermissionContext,
   buildTool,
-} from '../../src/Tool.ts'
+} from '../../src/Tool.js'
 
 // ─── Tool Registration & Discovery ──────────────────────────────────────
 
@@ -18,7 +19,7 @@ describe('Tool chain: registration and discovery', () => {
     const tools = getAllBaseTools()
     for (const tool of tools) {
       expect(tool.name).toBeTruthy()
-      expect(tool.description).toBeTruthy()
+      expect(typeof tool.description).toBe('function')
       expect(tool.inputSchema).toBeDefined()
       expect(typeof tool.call).toBe('function')
     }
@@ -28,15 +29,15 @@ describe('Tool chain: registration and discovery', () => {
     const tools = getAllBaseTools()
     const bash = findToolByName(tools, 'Bash')
     expect(bash).toBeDefined()
-    expect(bash!.name).toBe('Bash')
+    expect(bash?.name).toBe('Bash')
 
     const read = findToolByName(tools, 'Read')
     expect(read).toBeDefined()
-    expect(read!.name).toBe('Read')
+    expect(read?.name).toBe('Read')
 
     const edit = findToolByName(tools, 'Edit')
     expect(edit).toBeDefined()
-    expect(edit!.name).toBe('Edit')
+    expect(edit?.name).toBe('Edit')
   })
 
   test('findToolByName returns undefined for non-existent tool', () => {
@@ -105,32 +106,49 @@ describe('Tool chain: getTools with context', () => {
 
 // ─── buildTool + findToolByName end-to-end ─────────────────────────────
 
+const toolMetadata = {
+  maxResultSizeChars: 1_000,
+  prompt: async () => 'Test prompt',
+  renderToolUseMessage: () => null,
+  mapToolResultToToolResultBlockParam: (data: unknown, toolUseId: string) => ({
+    type: 'tool_result' as const,
+    tool_use_id: toolUseId,
+    content: String(data),
+  }),
+}
+
 describe('Tool chain: buildTool + findToolByName', () => {
-  test('a built tool can be found in a custom list', () => {
+  test('a built tool can be found in a custom list', async () => {
     const customTool = buildTool({
+      ...toolMetadata,
       name: 'TestTool',
-      description: 'A test tool',
-      inputSchema: {
-        type: 'object' as const,
-        properties: { input: { type: 'string' } },
-        required: ['input'],
-      },
-      call: async () => ({ output: 'test' }),
+      description: async () => 'A test tool',
+      inputSchema: z.object({ input: z.string() }),
+      call: async ({ input }: { input: string }) => ({ data: input }),
     })
 
     const found = findToolByName([customTool], 'TestTool')
     expect(found).toBe(customTool)
+    expect(customTool.inputSchema.safeParse({}).success).toBe(false)
+    const parsed = customTool.inputSchema.parse({ input: 'test' })
+    const result = await customTool.call(parsed)
+    expect(result.data).toBe('test')
+    expect(
+      customTool.mapToolResultToToolResultBlockParam(result.data, 'tool-1'),
+    ).toEqual({
+      type: 'tool_result',
+      tool_use_id: 'tool-1',
+      content: 'test',
+    })
   })
 
   test('built tool defaults are correctly applied', () => {
     const tool = buildTool({
+      ...toolMetadata,
       name: 'MinimalTool',
-      description: 'Minimal',
-      inputSchema: {
-        type: 'object' as const,
-        properties: {},
-      },
-      call: async () => ({}),
+      description: async () => 'Minimal',
+      inputSchema: z.object({}),
+      call: async () => ({ data: '' }),
     })
 
     expect(tool.isEnabled()).toBe(true)

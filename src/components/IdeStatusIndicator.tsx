@@ -1,5 +1,5 @@
-import { basename } from 'path';
-import * as React from 'react';
+import { basename } from 'node:path';
+import type * as React from 'react';
 import { useIdeConnectionStatus } from '../hooks/useIdeConnectionStatus.js';
 import type { IDESelection } from '../hooks/useIdeSelection.js';
 import { Text } from '@anthropic/ink';

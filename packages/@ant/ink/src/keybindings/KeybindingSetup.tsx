@@ -5,7 +5,8 @@
  * wrapper. App-specific dependencies (binding loading, change subscription,
  * warning display, debug logging) are injected via props.
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import type React from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { InputEvent } from '../core/events/input-event.js';
 // ChordInterceptor intentionally uses useInput to intercept all keystrokes before
 // other handlers process them - this is required for chord sequence support

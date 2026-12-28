@@ -56,3 +56,7 @@ credentials.json
 .test-progress.md
 .squash-tmp/
 .git.*-backup
+
+# E2E visual reports
+artifacts/e2e/
+artifacts/architecture/

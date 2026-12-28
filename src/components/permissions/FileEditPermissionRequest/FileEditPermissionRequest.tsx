@@ -1,5 +1,5 @@
-import { basename, relative } from 'path';
-import React from 'react';
+import { basename, relative } from 'node:path';
+import type React from 'react';
 import { FileEditToolDiff } from 'src/components/FileEditToolDiff.js';
 import { getCwd } from 'src/utils/cwd.js';
 import type { z } from 'zod/v4';

@@ -1,4 +1,4 @@
-import * as React from 'react';
+import type * as React from 'react';
 import { Box, Link, Text } from '@anthropic/ink';
 import type { ToolProgressData } from 'src/Tool.js';
 import type { ProgressMessage } from 'src/types/message.js';

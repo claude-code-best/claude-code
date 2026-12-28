@@ -1,4 +1,4 @@
-// Auto-generated stub — replace with real implementation
-const stub = { isEnabled: () => false, isHidden: true, name: 'stub' }
-export const resetLimits = stub
-export const resetLimitsNonInteractive = stub
+import { unavailableCommand } from '../unavailable.js'
+export const resetLimits = unavailableCommand()
+export const resetLimitsNonInteractive = resetLimits
+export default resetLimits

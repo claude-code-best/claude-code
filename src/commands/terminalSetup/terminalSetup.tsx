@@ -1,10 +1,10 @@
 import chalk from 'chalk';
-import { randomBytes } from 'crypto';
-import { copyFile, mkdir, readFile, writeFile } from 'fs/promises';
-import { homedir, platform } from 'os';
-import { dirname, join } from 'path';
+import { randomBytes } from 'node:crypto';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { homedir, platform } from 'node:os';
+import { dirname, join } from 'node:path';
 import type { ThemeName } from 'src/utils/theme.js';
-import { pathToFileURL } from 'url';
+import { pathToFileURL } from 'node:url';
 import { supportsHyperlinks } from '@anthropic/ink';
 import { color } from '@anthropic/ink';
 import { maybeMarkProjectOnboardingComplete } from '../../projectOnboardingState.js';

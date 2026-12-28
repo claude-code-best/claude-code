@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import type { CommandResultDisplay } from '../../commands.js';
 import { DesktopHandoff } from '../../components/DesktopHandoff.js';
 

@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import type { DeepImmutable } from 'src/types/utils.js';
 import { useElapsedTime } from '../../hooks/useElapsedTime.js';
 import { Box, Text, type KeyboardEvent } from '@anthropic/ink';

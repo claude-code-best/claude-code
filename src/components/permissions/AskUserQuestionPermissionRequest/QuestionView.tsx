@@ -1,5 +1,6 @@
 import figures from 'figures';
-import React, { useCallback, useState } from 'react';
+import type React from 'react';
+import { useCallback, useState } from 'react';
 import { type KeyboardEvent, Box, Text } from '@anthropic/ink';
 import { useAppState } from '../../../state/AppState.js';
 import type {

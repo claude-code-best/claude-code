@@ -19,8 +19,8 @@ import {
   resetCommandQueue,
 } from '../../utils/messageQueueManager'
 import { cleanupTempDir, createTempDir } from '../../../tests/mocks/file-system'
-import { mkdir, writeFile } from 'fs/promises'
-import { join } from 'path'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { writeRegistry } from '../../utils/pipeRegistry'
 import { getAutonomyPanelBaseActionCountForTests } from '../autonomyPanel'
 

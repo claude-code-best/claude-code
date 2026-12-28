@@ -1,4 +1,4 @@
-import * as React from 'react';
+import type * as React from 'react';
 import { useMemo } from 'react';
 import { useTerminalSize } from '../../../hooks/useTerminalSize.js';
 import { Box, NoSelect, Text } from '@anthropic/ink';

@@ -43,19 +43,16 @@ export default function sliceAnsi(
   let include = false
 
   for (const token of tokens) {
+    // One-shot OSC controls have no printable value and must not be replayed
+    // each time Ink redraws a slice. OSC 8 hyperlinks are paired ANSI tokens.
+    if (token.type === 'control') continue
     // Advance by display width, not code units. Combining marks (Devanagari
     // matras, virama, diacritics) are width 0 — counting them via .length
     // advanced position past `end` early and truncated the slice. Callers
     // pass start/end in display cells (via stringWidth), so position must
     // track the same units.
     const width =
-      token.type === 'ansi'
-        ? 0
-        : token.type === 'char'
-          ? token.fullWidth
-            ? 2
-            : stringWidth(token.value)
-          : 0
+      token.type === 'ansi' ? 0 : token.fullWidth ? 2 : stringWidth(token.value)
 
     // Break AFTER trailing zero-width marks — a combining mark attaches to
     // the preceding base char, so "भा" (भ + ा, 1 display cell) sliced at
@@ -89,7 +86,7 @@ export default function sliceAnsi(
       }
 
       if (include) {
-        result += (token as any).value
+        result += token.value
       }
 
       position += width

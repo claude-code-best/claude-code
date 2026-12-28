@@ -1,4 +1,4 @@
-import * as React from 'react';
+import type * as React from 'react';
 import { Text } from '@anthropic/ink';
 import { toInkColor } from '../../utils/ink.js';
 import type { BackgroundTaskState } from 'src/tasks/types.js';

@@ -6,7 +6,7 @@
  * the file system) while still giving the slash command + tool a
  * single call to "save the current goal".
  */
-import type { UUID } from 'crypto'
+import type { UUID } from 'node:crypto'
 import { getSessionId } from '../../bootstrap/state.js'
 import type { GoalState } from '../../types/logs.js'
 import {

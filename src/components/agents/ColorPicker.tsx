@@ -1,5 +1,6 @@
 import figures from 'figures';
-import React, { useState } from 'react';
+import type React from 'react';
+import { useState } from 'react';
 import type { KeyboardEvent } from '@anthropic/ink';
 import { Box, Text } from '@anthropic/ink';
 import {

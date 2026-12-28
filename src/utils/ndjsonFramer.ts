@@ -5,7 +5,7 @@
  * parsed JSON objects. Used by both pipeTransport (UDS+TCP) and
  * udsMessaging to avoid duplicating the same buffer logic.
  */
-import type { Socket } from 'net'
+import type { Socket } from 'node:net'
 
 export type NdjsonFramerOptions = {
   maxFrameBytes?: number

@@ -25,7 +25,7 @@ import {
 import {
   storeListAcpAgents,
   storeListAcpAgentsByChannelGroup,
-  storeGetEnvironment,
+  type storeGetEnvironment,
 } from '../../store'
 import { createAcpSSEStream } from '../../transport/acp-sse-writer'
 import { log, error as logError } from '../../logger'

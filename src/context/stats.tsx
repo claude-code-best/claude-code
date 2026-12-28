@@ -1,4 +1,5 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo } from 'react';
+import type React from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo } from 'react';
 import { saveCurrentProjectConfig } from '../utils/config.js';
 
 export type StatsStore = {

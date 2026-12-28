@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { Text } from '@anthropic/ink';
 import { formatDuration } from '../../utils/format.js';
 

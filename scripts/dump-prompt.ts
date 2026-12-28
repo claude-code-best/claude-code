@@ -67,19 +67,26 @@ mock.module('src/services/analytics/growthbook.js', () => ({
 }))
 mock.module('bun:bundle', () => ({ feature: (_name: string) => false }))
 mock.module('src/constants/systemPromptSections.js', () => ({
-  systemPromptSection: (_name: string, fn: () => any) => ({
+  systemPromptSection: (_name: string, fn: () => unknown) => ({
     __deferred: true,
     fn,
   }),
-  DANGEROUS_uncachedSystemPromptSection: (_name: string, fn: () => any) => ({
+  DANGEROUS_uncachedSystemPromptSection: (
+    _name: string,
+    fn: () => unknown,
+  ) => ({
     __deferred: true,
     fn,
   }),
-  resolveSystemPromptSections: async (sections: any[]) => {
+  resolveSystemPromptSections: async (
+    sections: (string | null | { __deferred: true; fn: () => unknown })[],
+  ) => {
     const results = await Promise.all(
-      sections.map((s: any) => (s?.__deferred ? s.fn() : s)),
+      sections.map(s =>
+        s && typeof s === 'object' && s.__deferred ? s.fn() : s,
+      ),
     )
-    return results.filter((s: any) => s !== null)
+    return results.filter(s => s !== null)
   },
 }))
 
@@ -155,15 +162,17 @@ mock.module(
 )
 
 // MACRO globals
-;(globalThis as any).MACRO = {
-  VERSION: '2.1.888',
-  BUILD_TIME: '2026-04-22T00:00:00Z',
-  FEEDBACK_CHANNEL: '',
-  ISSUES_EXPLAINER: 'report issues on GitHub',
-  NATIVE_PACKAGE_URL: '',
-  PACKAGE_URL: '',
-  VERSION_CHANGELOG: '',
-}
+Object.assign(globalThis, {
+  MACRO: {
+    VERSION: '2.1.888',
+    BUILD_TIME: '2026-04-22T00:00:00Z',
+    FEEDBACK_CHANNEL: '',
+    ISSUES_EXPLAINER: 'report issues on GitHub',
+    NATIVE_PACKAGE_URL: '',
+    PACKAGE_URL: '',
+    VERSION_CHANGELOG: '',
+  } satisfies typeof MACRO,
+})
 
 // --- Import and dump ---
 const { getSystemPrompt } = await import('src/constants/prompts.js')
@@ -178,7 +187,7 @@ const tools = [
   { name: 'Agent' },
   { name: 'AskUserQuestion' },
   { name: 'TaskCreate' },
-] as any
+]
 
 const sections = await getSystemPrompt(tools, 'claude-opus-4-7')
 const full = sections.join('\n\n')

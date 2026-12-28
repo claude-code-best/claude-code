@@ -1,5 +1,5 @@
 import type { WSContext } from 'hono/ws'
-import * as acp from '@agentclientprotocol/sdk'
+import type * as acp from '@agentclientprotocol/sdk'
 import { send } from './client-send.js'
 import {
   PERMISSION_TIMEOUT_MS,

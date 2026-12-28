@@ -31,9 +31,8 @@ export type ToolInputJSONSchema = {
 
 /**
  * Progress data from a running tool. Host defines concrete subtypes.
- * Typed as `any` at the protocol level — the host assigns real shapes.
  */
-export type ToolProgressData = any
+export type ToolProgressData = { readonly type: string }
 
 /**
  * A progress event from a tool execution.
@@ -59,10 +58,10 @@ export type ToolCallProgress<P extends ToolProgressData = ToolProgressData> = (
  * @template T - The output data type
  * @template Message - The message type (host-specific, defaults to unknown)
  */
-export type ToolResult<T, Message = unknown> = {
+export type ToolResult<T, Message = unknown, Context = unknown> = {
   data: T
   newMessages?: Message[]
-  contextModifier?: (context: any) => any
+  contextModifier?: (context: Context) => Context
   /** MCP protocol metadata (structuredContent, _meta) */
   mcpMeta?: {
     _meta?: Record<string, unknown>
@@ -113,6 +112,13 @@ export interface CoreTool<
   Output = unknown,
   P extends ToolProgressData = ToolProgressData,
   Context = unknown,
+  PermissionContext = unknown,
+  ParentMessage = unknown,
+  Agent = unknown,
+  ResultBlock = unknown,
+  Check extends (...args: never[]) => Promise<unknown> = (
+    ...args: unknown[]
+  ) => Promise<unknown>,
 > {
   // ── Identity ──
   readonly name: string
@@ -128,25 +134,25 @@ export interface CoreTool<
   call(
     args: z.infer<Input>,
     context: Context,
-    canUseTool: (...args: any[]) => Promise<any>,
-    parentMessage: any,
+    canUseTool: Check,
+    parentMessage: ParentMessage,
     onProgress?: ToolCallProgress<P>,
-  ): Promise<ToolResult<Output>>
+  ): Promise<ToolResult<Output, unknown, Context>>
 
   // ── Description ──
   description(
     input: z.infer<Input>,
     options: {
       isNonInteractiveSession: boolean
-      toolPermissionContext: any
+      toolPermissionContext: PermissionContext
       tools: readonly CoreTool[]
     },
   ): Promise<string>
 
   prompt(options: {
-    getToolPermissionContext: () => Promise<any>
+    getToolPermissionContext: () => Promise<PermissionContext>
     tools: readonly CoreTool[]
-    agents: any[]
+    agents: Agent[]
     allowedAgentTypes?: string[]
   }): Promise<string>
 
@@ -186,7 +192,10 @@ export interface CoreTool<
   // ── Output ──
   maxResultSizeChars: number
   userFacingName(input: Partial<z.infer<Input>> | undefined): string
-  mapToolResultToToolResultBlockParam(content: Output, toolUseID: string): any
+  mapToolResultToToolResultBlockParam(
+    content: Output,
+    toolUseID: string,
+  ): ResultBlock
 
   // ── Optional output helpers ──
   isResultTruncated?(output: Output): boolean

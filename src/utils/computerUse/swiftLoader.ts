@@ -1,4 +1,19 @@
-import type { ComputerUseAPI } from '@ant/computer-use-swift'
+import type { ComputerUseAPI as SwiftAPI } from '@ant/computer-use-swift'
+
+// Older native builds expose these optional capabilities alongside the
+// portable API implemented by the TypeScript backends.
+export interface ComputerUseAPI extends SwiftAPI {
+  _drainMainRunLoop?(): void
+  hotkey?: {
+    registerEscape(onEscape: () => void): boolean
+    unregister(): void
+    notifyExpectedEscape(): void
+  }
+  tcc?: {
+    checkAccessibility(): boolean
+    checkScreenRecording(): boolean
+  }
+}
 
 let cached: ComputerUseAPI | undefined
 
@@ -9,13 +24,9 @@ let cached: ComputerUseAPI | undefined
 export function requireComputerUseSwift(): ComputerUseAPI {
   if (cached) return cached
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const mod = require('@ant/computer-use-swift')
-  if (mod.ComputerUseAPI && typeof mod.ComputerUseAPI === 'function') {
-    cached = new mod.ComputerUseAPI() as ComputerUseAPI
-  } else {
-    cached = mod as ComputerUseAPI
-  }
+  const mod:
+    | { ComputerUseAPI: new () => ComputerUseAPI }
+    | ComputerUseAPI = require('@ant/computer-use-swift')
+  cached = 'ComputerUseAPI' in mod ? new mod.ComputerUseAPI() : mod
   return cached
 }
-
-export type { ComputerUseAPI }

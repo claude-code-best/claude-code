@@ -1,4 +1,4 @@
-import * as React from 'react';
+import type * as React from 'react';
 
 /**
  * Internal-only component. Shows experiment enrollment status for internal

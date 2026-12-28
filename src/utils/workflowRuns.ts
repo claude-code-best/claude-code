@@ -1,5 +1,5 @@
-import { readdir, readFile } from 'fs/promises'
-import { join } from 'path'
+import { readdir, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { getProjectRoot } from '../bootstrap/state.js'
 import { safeParseJSON } from './json.js'
 

@@ -1,2 +1,2 @@
-// Auto-generated type stub — replace with real implementation
-export type RejectedPlanMessage = any
+export type RejectedPlanMessage =
+  typeof import('src/components/messages/UserToolResultMessage/RejectedPlanMessage.js').RejectedPlanMessage

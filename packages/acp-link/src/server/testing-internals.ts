@@ -1,5 +1,5 @@
 import type { ChildProcess } from 'node:child_process'
-import * as acp from '@agentclientprotocol/sdk'
+import type * as acp from '@agentclientprotocol/sdk'
 import type { WSContext } from 'hono/ws'
 import type { JsonRpc2ClientMessage } from '../ws-message.js'
 import { dispatchClientMessage, dispatchJsonRpcMessage } from './dispatch.js'

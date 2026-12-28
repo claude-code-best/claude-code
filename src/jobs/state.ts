@@ -1,5 +1,5 @@
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
-import { join } from 'path'
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { getClaudeConfigHomeDir } from '../utils/envUtils.js'
 
 export interface JobState {

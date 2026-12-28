@@ -1,5 +1,6 @@
-import { extname } from 'path';
-import React, { Suspense, use, useMemo } from 'react';
+import { extname } from 'node:path';
+import type React from 'react';
+import { Suspense, use, useMemo } from 'react';
 import { Ansi, Text } from '@anthropic/ink';
 import { LRUCache } from 'lru-cache';
 import { getCliHighlightPromise } from '../../utils/cliHighlight.js';

@@ -5,7 +5,7 @@
  * and selecting a hook shows its read-only details instead of a delete
  * confirmation.
  */
-import * as React from 'react';
+import type * as React from 'react';
 import type { HookEvent } from 'src/entrypoints/agentSdkTypes.js';
 import type { HookEventMetadata } from 'src/utils/hooks/hooksConfigManager.js';
 import { Box, Text } from '@anthropic/ink';

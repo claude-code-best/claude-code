@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { Text, Dialog } from '@anthropic/ink';
 import type { ValidationError } from '../utils/settings/validation.js';
 import { Select } from './CustomSelect/index.js';

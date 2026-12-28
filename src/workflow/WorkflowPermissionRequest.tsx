@@ -1,4 +1,5 @@
-import React, { useCallback, useMemo } from 'react';
+import type React from 'react';
+import { useCallback, useMemo } from 'react';
 import { Box, Text, useTheme } from '@anthropic/ink';
 import { getTheme, type Theme } from 'src/utils/theme.js';
 import { env } from 'src/utils/env.js';

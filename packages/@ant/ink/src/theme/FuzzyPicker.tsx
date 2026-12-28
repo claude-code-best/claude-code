@@ -1,10 +1,12 @@
-import * as React from 'react';
+import type * as React from 'react';
 import { useEffect, useState } from 'react';
 import { useSearchInput } from '../hooks/useSearchInput.js';
 import { useTerminalSize } from '../hooks/useTerminalSize.js';
 import type { KeyboardEvent } from '../core/events/keyboard-event.js';
 import { clamp } from '../core/layout/geometry.js';
-import { Box, Text, useTerminalFocus } from '../index.js';
+import Box from './ThemedBox.js';
+import Text from './ThemedText.js';
+import { useTerminalFocus } from '../hooks/use-terminal-focus.js';
 import { SearchBox } from './SearchBox.js';
 import { Byline } from './Byline.js';
 import { KeyboardShortcutHint } from './KeyboardShortcutHint.js';

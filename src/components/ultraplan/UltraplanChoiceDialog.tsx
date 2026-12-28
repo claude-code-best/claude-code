@@ -1,6 +1,6 @@
 import * as React from 'react';
-import { join } from 'path';
-import { stat, writeFile } from 'fs/promises';
+import { join } from 'node:path';
+import { stat, writeFile } from 'node:fs/promises';
 import figures from 'figures';
 import { Box, Text, useInput, wrapText } from '@anthropic/ink';
 import { useTerminalSize } from '../../hooks/useTerminalSize.js';
@@ -17,7 +17,7 @@ import { updateTaskState } from '../../utils/task/framework.js';
 import { archiveRemoteSession } from '../../utils/teleport.js';
 import { getCwd } from '../../utils/cwd.js';
 import { toRelativePath } from '../../utils/path.js';
-import type { UUID } from 'crypto';
+import type { UUID } from 'node:crypto';
 import type { FileStateCache } from '../../utils/fileStateCache.js';
 import { getTranscriptPath } from 'src/utils/sessionStorage.js';
 import { useRegisterOverlay } from 'src/context/overlayContext.js';

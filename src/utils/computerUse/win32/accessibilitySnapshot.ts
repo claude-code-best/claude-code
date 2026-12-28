@@ -132,7 +132,7 @@ try {
     const raw = ps(script)
     if (!raw || raw === '[]') return null
 
-    const parsed = JSON.parse(raw)
+    const parsed: unknown = JSON.parse(raw)
     const nodes: AccessibilityNode[] = Array.isArray(parsed)
       ? parsed.map(parseNode)
       : [parseNode(parsed)]
@@ -144,14 +144,25 @@ try {
   }
 }
 
-function parseNode(raw: any): AccessibilityNode {
+function parseNode(value: unknown): AccessibilityNode {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    throw new TypeError('Invalid accessibility node')
+  }
+  const raw = value as Record<string, unknown>
+  const coordinate = (v: unknown) =>
+    typeof v === 'number' && Number.isFinite(v) ? v : 0
   return {
-    role: raw.role || '',
-    name: raw.name || '',
-    automationId: raw.id || '',
-    bounds: { x: raw.x || 0, y: raw.y || 0, w: raw.w || 0, h: raw.h || 0 },
+    role: typeof raw.role === 'string' ? raw.role : '',
+    name: typeof raw.name === 'string' ? raw.name : '',
+    automationId: typeof raw.id === 'string' ? raw.id : '',
+    bounds: {
+      x: coordinate(raw.x),
+      y: coordinate(raw.y),
+      w: coordinate(raw.w),
+      h: coordinate(raw.h),
+    },
     enabled: raw.on !== false,
-    value: raw.v,
+    value: typeof raw.v === 'string' ? raw.v : undefined,
     children: raw.c
       ? Array.isArray(raw.c)
         ? raw.c.map(parseNode)

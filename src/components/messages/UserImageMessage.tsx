@@ -1,5 +1,5 @@
-import * as React from 'react';
-import { pathToFileURL } from 'url';
+import type * as React from 'react';
+import { pathToFileURL } from 'node:url';
 import { Box, Link, supportsHyperlinks, Text } from '@anthropic/ink';
 import { getStoredImagePath } from '../../utils/imageStore.js';
 import { MessageResponse } from '../MessageResponse.js';

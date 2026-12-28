@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { removeSandboxViolationTags } from 'src/utils/sandbox/sandbox-ui-utils.js';
 import { KeyboardShortcutHint } from '@anthropic/ink';
 import { MessageResponse } from 'src/components/MessageResponse.js';

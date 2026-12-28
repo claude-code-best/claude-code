@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import type React from 'react';
+import { useMemo, useState } from 'react';
 import { Box, Text, useInput } from '@anthropic/ink';
 import { Dialog } from '@anthropic/ink';
 import { useRegisterOverlay } from '../../context/overlayContext.js';
@@ -185,11 +186,9 @@ export async function call(onDone: LocalJSXCommandOnDone, _context: unknown, arg
   }
 
   if (trimmed) {
-    const { call: textCall } = await import('./skill-learning.js');
-    const result = await textCall(trimmed, {} as any);
-    if (result && typeof result === 'object' && 'value' in result) {
-      onDone((result as { value: string }).value, { display: 'system' });
-    }
+    const { runSkillLearningCommand } = await import('./skill-learning.js');
+    const result = await runSkillLearningCommand(trimmed);
+    onDone(result.value, { display: 'system' });
     return null;
   }
 

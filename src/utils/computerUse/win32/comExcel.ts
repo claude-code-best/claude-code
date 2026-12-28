@@ -4,23 +4,15 @@
  * Each operation opens and closes Excel to avoid orphaned processes.
  */
 
-export interface CellInfo {
-  row: number
-  col: number
-  value: string | number | null
-  formula?: string
-}
+import {
+  type CellInfo,
+  type ExcelInfo,
+  parseExcelInfo,
+  parseExcelRange,
+  parseCellValue,
+} from './excelData.js'
 
-export interface SheetInfo {
-  name: string
-  usedRange: { rows: number; cols: number }
-  cells: CellInfo[]
-}
-
-export interface ExcelInfo {
-  sheets: SheetInfo[]
-  sheetNames: string[]
-}
+export type { CellInfo, ExcelInfo, SheetInfo } from './excelData.js'
 
 function ps(script: string): string {
   const result = Bun.spawnSync({
@@ -106,24 +98,7 @@ try {
 `
   const raw = ps(script)
   if (!raw) throw new Error('No output from openExcel')
-  const parsed = JSON.parse(raw)
-
-  // Normalize: PowerShell single-element arrays become objects
-  const sheets: SheetInfo[] = Array.isArray(parsed.sheets)
-    ? parsed.sheets
-    : [parsed.sheets]
-  const sheetNames: string[] = Array.isArray(parsed.sheetNames)
-    ? parsed.sheetNames
-    : [parsed.sheetNames]
-
-  return {
-    sheets: sheets.map((s: any) => ({
-      name: s.name,
-      usedRange: s.usedRange,
-      cells: Array.isArray(s.cells) ? s.cells : s.cells ? [s.cells] : [],
-    })),
-    sheetNames,
-  }
+  return parseExcelInfo(JSON.parse(raw))
 }
 
 /**
@@ -134,7 +109,7 @@ export function readCell(
   sheet: string | number,
   row: number,
   col: number,
-): string | number | null {
+): CellInfo['value'] {
   const script = `
 ${EXCEL_INIT}
 try {
@@ -148,7 +123,7 @@ try {
 `
   const raw = ps(script)
   if (raw === 'null' || raw === '') return null
-  return JSON.parse(raw)
+  return parseCellValue(JSON.parse(raw))
 }
 
 /**
@@ -161,7 +136,7 @@ export function readRange(
   startCol: number,
   endRow: number,
   endCol: number,
-): (string | number | null)[][] {
+): CellInfo['value'][][] {
   const script = `
 ${EXCEL_INIT}
 try {
@@ -183,12 +158,7 @@ try {
 `
   const raw = ps(script)
   if (!raw) return []
-  const parsed = JSON.parse(raw)
-  // Normalize single-row case
-  const rows: any[] = Array.isArray(parsed[0]) ? parsed : [parsed]
-  return rows.map((row: any[]) =>
-    row.map((v: any) => (v === '__NULL__' ? null : v)),
-  )
+  return parseExcelRange(JSON.parse(raw))
 }
 
 /**

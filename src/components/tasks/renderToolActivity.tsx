@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { Text } from '@anthropic/ink';
 import type { Tools } from '../../Tool.js';
 import { findToolByName } from '../../Tool.js';

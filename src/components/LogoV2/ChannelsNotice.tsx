@@ -4,7 +4,7 @@
 // docs/feature-gating.md). Do NOT import this module statically from
 // unguarded code.
 
-import * as React from 'react';
+import type * as React from 'react';
 import { useState } from 'react';
 import { type ChannelEntry, getAllowedChannels, getHasDevChannels } from '../../bootstrap/state.js';
 import { getBuiltinPlugins } from '../../plugins/builtinPlugins.js';

@@ -1,5 +1,5 @@
-import { relative } from 'path';
-import * as React from 'react';
+import { relative } from 'node:path';
+import type * as React from 'react';
 import { Suspense, use, useMemo } from 'react';
 import { Box, NoSelect, Text } from '@anthropic/ink';
 import type { NotebookCell, NotebookCellType, NotebookContent } from '../../../types/notebook.js';

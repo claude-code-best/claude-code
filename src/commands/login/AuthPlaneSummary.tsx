@@ -18,7 +18,7 @@
  *
  * Security: never renders raw API key values. All output uses masked previews.
  */
-import * as React from 'react';
+import type * as React from 'react';
 import { Box, Text } from '@anthropic/ink';
 import type { AuthStatus } from './getAuthStatus.js';
 

@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { Box, Text } from '@anthropic/ink';
 
 type Props = {

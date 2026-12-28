@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { Box, Text, stringWidth } from '@anthropic/ink';
 import { truncateToWidth } from '../utils/format.js';
 

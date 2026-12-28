@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { Box, Text } from '@anthropic/ink';
 import { SandboxManager } from '../../utils/sandbox/sandbox-adapter.js';
 

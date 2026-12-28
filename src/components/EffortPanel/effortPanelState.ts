@@ -1,3 +1,4 @@
+import type { EffortCommandResult } from '../../services/effort.js'
 import type { EffortValue } from '../../utils/effort.js'
 
 /**
@@ -93,17 +94,10 @@ export function getInitialCursor(args: {
 // ---- 确认/取消决策（注入 ApplyFn 避免循环依赖 + 便于测试）----
 
 export type ConfirmOutcome =
-  | {
-      kind: 'apply'
-      message: string
-      effortUpdate?: { value: EffortValue | undefined }
-    }
+  | ({ kind: 'apply' } & EffortCommandResult)
   | { kind: 'ultracode-hint'; message: string }
 
-export type ApplyFn = (cursor: PanelPosition) => {
-  message: string
-  effortUpdate?: { value: EffortValue | undefined }
-}
+export type ApplyFn = (cursor: PanelPosition) => EffortCommandResult
 
 export const ULTRACODE_HINT =
   'ultracode is not an effort level. Use /ultracode <context> to start a multi-agent workflow.'

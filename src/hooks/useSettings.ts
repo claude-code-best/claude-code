@@ -1,4 +1,5 @@
-import { type AppState, useAppState } from '../state/AppState.js'
+import type { AppState } from '../state/AppStateStore.js'
+import { useAppState } from '../state/appStateAccess.js'
 
 /**
  * Settings type as stored in AppState (DeepImmutable wrapped).

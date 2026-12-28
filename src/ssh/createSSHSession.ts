@@ -12,7 +12,7 @@ import { deployBinary } from './SSHDeploy.js'
 import { buildCliLaunch } from '../utils/cliLaunch.js'
 import { logForDebugging } from '../utils/debug.js'
 import { jsonParse } from '../utils/slowOperations.js'
-import { randomUUID } from 'crypto'
+import { randomUUID } from 'node:crypto'
 
 const INIT_TIMEOUT_MS = 30_000
 const STDERR_TAIL_LINES = 20

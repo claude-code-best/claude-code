@@ -35,7 +35,7 @@ export async function fetchReferralEligibility(
 
   const url = `${getOauthConfig().BASE_API_URL}/api/oauth/organizations/${orgUUID}/referral/eligibility`
 
-  const response = await axios.get(url, {
+  const response = await axios.get<ReferralEligibilityResponse>(url, {
     headers,
     params: { campaign },
     timeout: 5000, // 5 second timeout for background fetch
@@ -45,7 +45,7 @@ export async function fetchReferralEligibility(
 }
 
 export async function fetchReferralRedemptions(
-  campaign: string = 'claude_code_guest_pass',
+  campaign: ReferralCampaign = 'claude_code_guest_pass',
 ): Promise<ReferralRedemptionsResponse> {
   const { accessToken, orgUUID } = await prepareApiRequest()
 
@@ -259,13 +259,13 @@ export async function getCachedOrFetchPassesEligibility(): Promise<ReferralEligi
     )
     void fetchAndStorePassesEligibility() // Background refresh
     const { timestamp, ...response } = cachedEntry
-    return response as ReferralEligibilityResponse
+    return response
   }
 
   // Cache is fresh - return it immediately
   logForDebugging('Passes: Using fresh cached eligibility data')
   const { timestamp, ...response } = cachedEntry
-  return response as ReferralEligibilityResponse
+  return response
 }
 
 /**

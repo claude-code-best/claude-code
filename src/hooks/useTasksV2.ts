@@ -1,6 +1,6 @@
-import { type FSWatcher, watch } from 'fs'
+import { type FSWatcher, watch } from 'node:fs'
 import { useEffect, useSyncExternalStore } from 'react'
-import { useAppState, useSetAppState } from '../state/AppState.js'
+import { useAppState, useSetAppState } from '../state/appStateAccess.js'
 import { createSignal } from '../utils/signal.js'
 import type { Task } from '../utils/tasks.js'
 import {

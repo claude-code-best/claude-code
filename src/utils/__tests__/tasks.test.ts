@@ -1,6 +1,6 @@
-import { mkdir, rm } from 'fs/promises'
-import { join } from 'path'
-import { tmpdir } from 'os'
+import { mkdir, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 import { beforeEach, afterEach, describe, expect, mock, test } from 'bun:test'
 
 import { logMock } from '../../../tests/mocks/log'
@@ -225,7 +225,7 @@ describe('getTask', () => {
   })
 
   test('returns null for invalid JSON in task file', async () => {
-    const { writeFile } = await import('fs/promises')
+    const { writeFile } = await import('node:fs/promises')
     const dir = getTasksDir(TASK_LIST_ID)
     await mkdir(dir, { recursive: true })
     await writeFile(join(dir, 'bad.json'), 'not valid json{{{')
@@ -512,7 +512,7 @@ describe('claimTask', () => {
       owner: 'agent-1',
     })
     // Write the task with owner directly via file
-    const { writeFile } = await import('fs/promises')
+    const { writeFile } = await import('node:fs/promises')
     const dir = getTasksDir(TASK_LIST_ID)
     await mkdir(dir, { recursive: true })
     const taskData: Task = {

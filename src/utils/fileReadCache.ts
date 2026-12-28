@@ -1,4 +1,4 @@
-import { detectFileEncoding } from './file.js'
+import { detectFileEncoding } from './fileEncoding.js'
 import { getFsImplementation } from './fsOperations.js'
 
 type CachedFileData = {

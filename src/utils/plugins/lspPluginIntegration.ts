@@ -1,5 +1,5 @@
-import { readFile } from 'fs/promises'
-import { join, relative, resolve } from 'path'
+import { readFile } from 'node:fs/promises'
+import { join, relative, resolve } from 'node:path'
 import { z } from 'zod/v4'
 import type {
   LspServerConfig,

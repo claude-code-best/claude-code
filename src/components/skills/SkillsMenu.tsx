@@ -1,4 +1,4 @@
-import * as React from 'react';
+import type * as React from 'react';
 import { useMemo, useState } from 'react';
 import {
   type Command,

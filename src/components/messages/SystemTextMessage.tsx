@@ -2,12 +2,12 @@
 import { Box, Link, Text, type TextProps } from '@anthropic/ink';
 import { FilePathLink } from '../FilePathLink.js';
 import { feature } from 'bun:bundle';
-import * as React from 'react';
+import type * as React from 'react';
 import { useState } from 'react';
 import sample from 'lodash-es/sample.js';
 import { BLACK_CIRCLE, REFERENCE_MARK, TEARDROP_ASTERISK } from '../../constants/figures.js';
 import figures from 'figures';
-import { basename } from 'path';
+import { basename } from 'node:path';
 import { MessageResponse } from '../MessageResponse.js';
 
 import { openPath } from '../../utils/browser.js';
@@ -29,7 +29,7 @@ import { formatDuration, formatNumber, formatSecondsShort } from '../../utils/fo
 import { getGlobalConfig } from '../../utils/config.js';
 import ThemedText from '../design-system/ThemedText.js';
 import { CtrlOToExpand } from '../CtrlOToExpand.js';
-import { useAppStateStore } from '../../state/AppState.js';
+import { useAppStateStore } from '../../state/appStateAccess.js';
 import { isBackgroundTask, type TaskState } from '../../tasks/types.js';
 import { getPillLabel } from '../../tasks/pillLabel.js';
 import { useSelectedMessageBg } from '../messageActions.js';

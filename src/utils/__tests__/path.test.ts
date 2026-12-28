@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { tmpdir } from 'os'
-import { resolve } from 'path'
+import { tmpdir } from 'node:os'
+import { resolve } from 'node:path'
 import {
   getFsImplementation,
   setFsImplementation,
@@ -80,7 +80,7 @@ describe('expandPath', () => {
     const result = expandPath('~')
     expect(result).not.toContain('~')
     // Should equal home directory
-    const { homedir } = require('os')
+    const { homedir } = require('node:os')
     expect(result).toBe(homedir())
   })
 
@@ -99,7 +99,7 @@ describe('expandPath', () => {
   test('returns cwd-based path for empty string without baseDir', () => {
     const result = expandPath('')
     // Should be a valid absolute path (cwd normalized)
-    const { isAbsolute } = require('path')
+    const { isAbsolute } = require('node:path')
     expect(isAbsolute(result)).toBe(true)
   })
 })

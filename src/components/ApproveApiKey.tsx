@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { Text, Dialog } from '@anthropic/ink';
 import { saveGlobalConfig } from '../utils/config.js';
 import { Select } from './CustomSelect/index.js';

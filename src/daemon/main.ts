@@ -1,5 +1,5 @@
-import { type ChildProcess } from 'child_process'
-import { resolve } from 'path'
+import type { ChildProcess } from 'node:child_process'
+import { resolve } from 'node:path'
 import { buildCliLaunch, spawnCli } from '../utils/cliLaunch.js'
 import {
   writeDaemonState,

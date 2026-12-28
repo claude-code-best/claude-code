@@ -1,4 +1,4 @@
-import * as React from 'react';
+import type * as React from 'react';
 import type { LocalJSXCommandOnDone } from '../../types/command.js';
 import { PluginSettings } from './PluginSettings.js';
 

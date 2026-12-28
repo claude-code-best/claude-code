@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { Link, Text } from '@anthropic/ink';
 import type { PrReviewState } from '../utils/ghPrStatus.js';
 

@@ -1,7 +1,7 @@
 import { defineConfig, type Plugin } from 'vite'
-import { resolve, dirname } from 'path'
-import { fileURLToPath } from 'url'
-import { readFileSync } from 'fs'
+import { resolve, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { readFileSync } from 'node:fs'
 import { getMacroDefines } from './scripts/defines'
 import featureFlagsPlugin from './scripts/vite-plugin-feature-flags'
 import importMetaRequirePlugin from './scripts/vite-plugin-import-meta-require'
@@ -74,7 +74,7 @@ export default defineConfig({
     // inlined into the bundle — they must be resolved from node_modules
     // at runtime.  doubaoime-asr uses opus-encdec which does
     // require.resolve('opus-encdec/dist/libopus-encoder.wasm.js').
-    external: ['doubaoime-asr', 'opus-encdec'],
+    external: ['@napi-rs/keyring', 'doubaoime-asr', 'opus-encdec'],
   },
 
   build: {

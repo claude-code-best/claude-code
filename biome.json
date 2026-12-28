@@ -11,7 +11,8 @@
       "!!**/dist",
       "!!**/dist-stable",
       "!!**/.claude/workflows",
-      "!!**/*.workflow.mjs"
+      "!!**/*.workflow.mjs",
+      "!!artifacts/architecture"
     ]
   },
   "formatter": {
@@ -25,7 +26,7 @@
     "rules": {
       "recommended": true,
       "suspicious": {
-        "noExplicitAny": "off",
+        "noExplicitAny": "error",
         "noAssignInExpressions": "off",
         "noDoubleEquals": "off",
         "noRedeclare": "off",
@@ -46,8 +47,8 @@
         "noUnusedTemplateLiteral": "off",
         "useTemplate": "off",
         "useNumberNamespace": "off",
-        "useNodejsImportProtocol": "off",
-        "useImportType": "off"
+        "useNodejsImportProtocol": "error",
+        "useImportType": "error"
       },
       "complexity": {
         "noForEach": "off",
@@ -110,6 +111,22 @@
       },
       "formatter": {
         "lineWidth": 120
+      }
+    },
+    {
+      "includes": [
+        "**/__tests__/**",
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "**/*.spec.ts",
+        "tests/**"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noExplicitAny": "off"
+          }
+        }
       }
     }
   ],

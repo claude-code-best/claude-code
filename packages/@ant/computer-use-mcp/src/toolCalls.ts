@@ -199,6 +199,13 @@ function requireNumber(
   return v
 }
 
+function isChoice<const T extends string>(
+  input: unknown,
+  choices: readonly T[],
+): input is T {
+  return choices.some(choice => choice === input)
+}
+
 function requireString(
   args: Record<string, unknown>,
   key: string,
@@ -2910,7 +2917,7 @@ async function handleVirtualMouse(
   if (!Array.isArray(coord) || coord.length < 2) {
     return errorResult('coordinate [x, y] is required.', 'bad_args')
   }
-  const validActions = new Set([
+  const validActions = [
     'click',
     'double_click',
     'right_click',
@@ -2918,8 +2925,8 @@ async function handleVirtualMouse(
     'drag',
     'down',
     'up',
-  ])
-  if (!validActions.has(action)) {
+  ] as const
+  if (!isChoice(action, validActions)) {
     return errorResult(
       `Invalid action "${action}". Valid: ${[...validActions].join(', ')}`,
       'bad_args',
@@ -2929,7 +2936,7 @@ async function handleVirtualMouse(
     ? args.start_coordinate
     : undefined
   const ok = await adapter.executor.virtualMouse({
-    action: action as any,
+    action,
     x: coord[0],
     y: coord[1],
     startX: startCoord?.[0],
@@ -2965,8 +2972,8 @@ async function handleVirtualKeyboard(
   const text = requireString(args, 'text')
   if (text instanceof Error) return errorResult(text.message, 'bad_args')
 
-  const validActions = new Set(['type', 'combo', 'press', 'release', 'hold'])
-  if (!validActions.has(action)) {
+  const validActions = ['type', 'combo', 'press', 'release', 'hold'] as const
+  if (!isChoice(action, validActions)) {
     return errorResult(
       `Invalid action "${action}". Valid: ${[...validActions].join(', ')}`,
       'bad_args',
@@ -2977,7 +2984,7 @@ async function handleVirtualKeyboard(
   const repeat = typeof args.repeat === 'number' ? args.repeat : undefined
 
   const ok = await adapter.executor.virtualKeyboard({
-    action: action as any,
+    action,
     text,
     duration,
     repeat,
@@ -3013,7 +3020,7 @@ async function handleStatusIndicator(
   }
   const action = requireString(args, 'action')
   if (action instanceof Error) return errorResult(action.message, 'bad_args')
-  if (!['show', 'hide', 'status'].includes(action)) {
+  if (!isChoice(action, ['show', 'hide', 'status'])) {
     return errorResult(
       `Invalid action "${action}". Valid: show, hide, status.`,
       'bad_args',
@@ -3023,7 +3030,7 @@ async function handleStatusIndicator(
   if (action === 'show' && !message) {
     return errorResult("'show' requires a message parameter.", 'bad_args')
   }
-  const result = await adapter.executor.statusIndicator(action as any, message)
+  const result = await adapter.executor.statusIndicator(action, message)
   if (action === 'status') {
     return okText(
       result.active
@@ -3112,8 +3119,8 @@ async function handlePromptRespond(
   if (responseType instanceof Error)
     return errorResult(responseType.message, 'bad_args')
 
-  const validTypes = new Set(['yes', 'no', 'enter', 'escape', 'select', 'type'])
-  if (!validTypes.has(responseType)) {
+  const validTypes = ['yes', 'no', 'enter', 'escape', 'select', 'type'] as const
+  if (!isChoice(responseType, validTypes)) {
     return errorResult(
       `Invalid response_type "${responseType}". Valid: ${[...validTypes].join(', ')}`,
       'bad_args',
@@ -3127,12 +3134,16 @@ async function handlePromptRespond(
     return errorResult("'type' requires text parameter.", 'bad_args')
   }
 
+  const arrowDirection = args.arrow_direction
+  if (
+    arrowDirection !== undefined &&
+    !isChoice(arrowDirection, ['up', 'down'])
+  ) {
+    return errorResult('arrow_direction must be up or down.', 'bad_args')
+  }
   const ok = await adapter.executor.respondToPrompt({
-    responseType: responseType as any,
-    arrowDirection:
-      typeof args.arrow_direction === 'string'
-        ? (args.arrow_direction as any)
-        : undefined,
+    responseType,
+    arrowDirection,
     arrowCount:
       typeof args.arrow_count === 'number' ? args.arrow_count : undefined,
     text: typeof args.text === 'string' ? args.text : undefined,
@@ -3172,8 +3183,7 @@ async function handleOpenTerminal(
   const agent = requireString(args, 'agent')
   if (agent instanceof Error) return errorResult(agent.message, 'bad_args')
 
-  const validAgents = new Set(['claude', 'codex', 'gemini', 'custom'])
-  if (!validAgents.has(agent)) {
+  if (!isChoice(agent, ['claude', 'codex', 'gemini', 'custom'])) {
     return errorResult(
       `Invalid agent "${agent}". Valid: claude, codex, gemini, custom.`,
       'bad_args',
@@ -3186,11 +3196,17 @@ async function handleOpenTerminal(
     )
   }
 
+  const terminal = args.terminal
+  if (
+    terminal !== undefined &&
+    !isChoice(terminal, ['wt', 'powershell', 'cmd'])
+  ) {
+    return errorResult('terminal must be wt, powershell or cmd.', 'bad_args')
+  }
   const result = await adapter.executor.openTerminal({
-    agent: agent as any,
+    agent,
     command: typeof args.command === 'string' ? args.command : undefined,
-    terminal:
-      typeof args.terminal === 'string' ? (args.terminal as any) : undefined,
+    terminal,
     workingDirectory:
       typeof args.working_directory === 'string'
         ? args.working_directory

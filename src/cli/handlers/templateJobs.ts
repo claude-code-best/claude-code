@@ -1,4 +1,4 @@
-import { randomUUID } from 'crypto'
+import { randomUUID } from 'node:crypto'
 import { listTemplates, loadTemplate } from '../../jobs/templates.js'
 import {
   createJob,

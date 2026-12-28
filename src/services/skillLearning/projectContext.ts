@@ -1,13 +1,13 @@
-import { execFileSync } from 'child_process'
-import { createHash } from 'crypto'
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import {
   existsSync,
   mkdirSync,
   readFileSync,
   realpathSync,
   writeFileSync,
-} from 'fs'
-import { basename, join, resolve } from 'path'
+} from 'node:fs'
+import { basename, join, resolve } from 'node:path'
 import { getClaudeConfigHomeDir } from '../../utils/envUtils.js'
 import type {
   ProjectContextSource,

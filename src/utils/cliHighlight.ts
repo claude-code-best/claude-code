@@ -4,7 +4,7 @@
 // tsconfig has lib: ["ESNext"] only — this ref preserves the status quo.
 /// <reference lib="dom" />
 
-import { extname } from 'path'
+import { extname } from 'node:path'
 // Static import — dynamic import('highlight.js') fails in Bun --compile mode
 // because module resolution points to the internal bunfs binary path.
 import hljs from 'highlight.js'

@@ -495,12 +495,20 @@ export function extractDiscoveredToolNames(messages: Message[]): Set<string> {
     // check rather than isCompactBoundaryMessage — utils/messages.ts imports
     // from this file, so importing back would be circular.
     if (msg.type === 'system' && msg.subtype === 'compact_boundary') {
-      const carried = (msg as any).compactMetadata?.preCompactDiscoveredTools as
-        | string[]
-        | undefined
-      if (carried) {
-        for (const name of carried) discoveredTools.add(name)
-        carriedFromBoundary += carried.length
+      const metadata = msg.compactMetadata
+      if (
+        metadata &&
+        typeof metadata === 'object' &&
+        'preCompactDiscoveredTools' in metadata
+      ) {
+        const carried = metadata.preCompactDiscoveredTools
+        if (Array.isArray(carried)) {
+          for (const name of carried) {
+            if (typeof name !== 'string') continue
+            discoveredTools.add(name)
+            carriedFromBoundary++
+          }
+        }
       }
       continue
     }
@@ -510,9 +518,9 @@ export function extractDiscoveredToolNames(messages: Message[]): Set<string> {
     // keeps the corresponding tool schemas in the API request.
     if (
       msg.type === 'attachment' &&
-      (msg as any).attachment?.type === 'deferred_tools_delta'
+      msg.attachment?.type === 'deferred_tools_delta'
     ) {
-      const added: string[] = (msg as any).attachment.addedNames ?? []
+      const added = msg.attachment.addedNames ?? []
       for (const name of added) discoveredTools.add(name)
       continue
     }

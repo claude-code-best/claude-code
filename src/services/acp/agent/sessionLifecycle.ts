@@ -7,7 +7,7 @@
  * Methods attached here: getOrCreateSession, teardownSession,
  * replaySessionHistory, applySessionMode, updateConfigOption.
  */
-import { type UUID } from 'node:crypto'
+import type { UUID } from 'node:crypto'
 import { dirname } from 'node:path'
 import type {
   NewSessionRequest,

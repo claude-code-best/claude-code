@@ -1,5 +1,6 @@
 import figures from 'figures';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import type React from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CommandResultDisplay } from '../../commands.js';
 import { Box, color, Link, Text, useTheme } from '@anthropic/ink';
 import { useKeybinding } from '../../keybindings/useKeybinding.js';

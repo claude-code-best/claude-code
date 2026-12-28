@@ -8,18 +8,20 @@
  * 4. Isolate mutable state to prevent interference with the main agent loop
  */
 
-import type { UUID } from 'crypto'
-import { randomUUID } from 'crypto'
+import type { UUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import type { PromptCommand } from '../commands.js'
 import type { QuerySource } from '../constants/querySource.js'
 import type { CanUseToolFn } from '../hooks/useCanUseTool.js'
-import { query } from '../query.js'
 import {
   type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
   logEvent,
 } from '../services/analytics/index.js'
-import { accumulateUsage, updateUsage } from '../services/api/claude.js'
-import { EMPTY_USAGE, type NonNullableUsage } from '@ant/model-provider'
+import {
+  accumulateUsage,
+  updateUsage,
+} from '../services/api/usageAccounting.js'
+import { EMPTY_USAGE, type NonNullableUsage } from '@ant/model-provider/types'
 import type {
   BetaRawMessageDeltaEvent,
   BetaRawMessageStreamEvent,
@@ -371,6 +373,7 @@ export function createSubagentContext(
         }
 
   return {
+    runQuery: parentContext.runQuery,
     // Preserve the parent Langfuse trace separately so nested side queries
     // like auto_mode can attach to the main agent trace instead of the
     // subagent's own trace.
@@ -561,7 +564,7 @@ export async function runForkedAgent({
 
   // Run the query loop with isolated context (cache-safe params preserved)
   try {
-    for await (const message of query({
+    for await (const message of isolatedToolUseContext.runQuery({
       messages: initialMessages,
       systemPrompt,
       userContext,

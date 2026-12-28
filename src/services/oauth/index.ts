@@ -3,13 +3,8 @@ import { openBrowser } from '../../utils/browser.js'
 import { AuthCodeListener } from './auth-code-listener.js'
 import * as client from './client.js'
 import * as crypto from './crypto.js'
-import type {
-  OAuthProfileResponse,
-  OAuthTokenExchangeResponse,
-  OAuthTokens,
-  RateLimitTier,
-  SubscriptionType,
-} from './types.js'
+import type { OAuthTokens } from './types.js'
+import { mapGrant } from './tokenMapping.js'
 
 /**
  * OAuth service that handles the OAuth 2.0 authorization code flow with PKCE.
@@ -113,12 +108,7 @@ export class OAuthService {
         this.authCodeListener?.handleSuccessRedirect(scopes)
       }
 
-      return this.formatTokens(
-        tokenResponse,
-        profileInfo.subscriptionType,
-        profileInfo.rateLimitTier,
-        profileInfo.rawProfile,
-      )
+      return mapGrant(tokenResponse, profileInfo, Date.now())
     } catch (error) {
       // If we have a pending response, send an error redirect before closing
       if (isAutomaticFlow) {
@@ -163,30 +153,6 @@ export class OAuthService {
       this.manualAuthCodeResolver = null
       // Close the auth code listener since manual input was used
       this.authCodeListener?.close()
-    }
-  }
-
-  private formatTokens(
-    response: OAuthTokenExchangeResponse,
-    subscriptionType: SubscriptionType | null,
-    rateLimitTier: RateLimitTier | null,
-    profile?: OAuthProfileResponse,
-  ): OAuthTokens {
-    return {
-      accessToken: response.access_token,
-      refreshToken: response.refresh_token,
-      expiresAt: Date.now() + response.expires_in * 1000,
-      scopes: client.parseScopes(response.scope),
-      subscriptionType,
-      rateLimitTier,
-      profile,
-      tokenAccount: response.account
-        ? {
-            uuid: response.account.uuid,
-            emailAddress: response.account.email_address,
-            organizationUuid: response.organization?.uuid,
-          }
-        : undefined,
     }
   }
 

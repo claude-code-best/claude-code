@@ -19,7 +19,7 @@
 
 import { diffArrays } from 'diff'
 import hljs from 'highlight.js'
-import { basename, extname } from 'path'
+import { basename, extname } from 'node:path'
 
 // Static import — createRequire(import.meta.url) fails in Bun --compile mode
 // because the resolved path points to the internal bunfs binary path where

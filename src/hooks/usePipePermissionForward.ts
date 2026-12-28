@@ -8,15 +8,30 @@
  */
 import { feature } from 'bun:bundle'
 import { useEffect } from 'react'
-import type { Tool, ToolUseContext } from '../Tool.js'
-import type { MessageType } from '../types/message.js'
+import type { Tools, ToolUseContext } from '../Tool.js'
+import type { Message } from '../types/message.js'
+import type { AppStateStore } from '../state/AppStateStore.js'
+import type { ToolUseConfirm } from '../components/permissions/PermissionRequest.js'
+import type {
+  PipePermissionRequestPayload,
+  PipePermissionCancelPayload,
+} from '../utils/pipeTransport.js'
+
+type PipeConfirmation = ToolUseConfirm & { pipeName: string }
 
 type Deps = {
-  store: { getState: () => any }
-  tools: Tool<any, any>[]
-  setMessages: (action: React.SetStateAction<MessageType[]>) => void
-  setToolUseConfirmQueue: (action: React.SetStateAction<any[]>) => void
-  getToolUseContext: (...args: any[]) => ToolUseContext
+  store: Pick<AppStateStore, 'getState'>
+  tools: Tools
+  setMessages: (action: React.SetStateAction<Message[]>) => void
+  setToolUseConfirmQueue: (
+    action: React.SetStateAction<ToolUseConfirm[]>,
+  ) => void
+  getToolUseContext: (
+    messages: Message[],
+    newMessages: Message[],
+    controller: AbortController,
+    model: string,
+  ) => ToolUseContext
   mainLoopModel: string
 }
 
@@ -55,7 +70,7 @@ export function usePipePermissionForward({
 
         if (entry.type === 'permission_request') {
           try {
-            const payload = JSON.parse(content)
+            const payload: PipePermissionRequestPayload = JSON.parse(content)
             const tool = tools.find(
               candidate => candidate.name === payload.toolName,
             )
@@ -81,66 +96,63 @@ export function usePipePermissionForward({
               new AbortController(),
               mainLoopModel,
             )
-            setToolUseConfirmQueue((queue: any[]) => [
-              ...queue,
-              {
-                assistantMessage,
-                tool,
-                description: payload.description,
-                input: payload.input,
-                toolUseContext,
-                toolUseID: `pipe:${payload.requestId}`,
-                pipeName,
-                permissionResult: payload.permissionResult,
-                permissionPromptStartTimeMs:
-                  payload.permissionPromptStartTimeMs,
-                workerBadge: {
-                  name: `${displayRole} / ${pipeName}`,
-                  color: 'cyan',
-                },
-                onUserInteraction() {},
-                onAbort() {
-                  client.send({
-                    type: 'permission_response',
-                    data: JSON.stringify({
-                      requestId: payload.requestId,
-                      behavior: 'deny',
-                      feedback: 'Permission request was aborted in main.',
-                    }),
-                  })
-                },
-                onAllow(
-                  updatedInput: any,
-                  permissionUpdates: any,
-                  feedback: any,
-                  contentBlocks: any,
-                ) {
-                  client.send({
-                    type: 'permission_response',
-                    data: JSON.stringify({
-                      requestId: payload.requestId,
-                      behavior: 'allow',
-                      updatedInput,
-                      permissionUpdates,
-                      feedback,
-                      contentBlocks,
-                    }),
-                  })
-                },
-                onReject(feedback: any, contentBlocks: any) {
-                  client.send({
-                    type: 'permission_response',
-                    data: JSON.stringify({
-                      requestId: payload.requestId,
-                      behavior: 'deny',
-                      feedback,
-                      contentBlocks,
-                    }),
-                  })
-                },
-                async recheckPermission() {},
+            const confirmation: PipeConfirmation = {
+              assistantMessage,
+              tool,
+              description: payload.description,
+              input: payload.input,
+              toolUseContext,
+              toolUseID: `pipe:${payload.requestId}`,
+              pipeName,
+              permissionResult: payload.permissionResult,
+              permissionPromptStartTimeMs: payload.permissionPromptStartTimeMs,
+              workerBadge: {
+                name: `${displayRole} / ${pipeName}`,
+                color: 'cyan',
               },
-            ])
+              onUserInteraction() {},
+              onAbort() {
+                client.send({
+                  type: 'permission_response',
+                  data: JSON.stringify({
+                    requestId: payload.requestId,
+                    behavior: 'deny',
+                    feedback: 'Permission request was aborted in main.',
+                  }),
+                })
+              },
+              onAllow(
+                updatedInput,
+                permissionUpdates,
+                feedback,
+                contentBlocks,
+              ) {
+                client.send({
+                  type: 'permission_response',
+                  data: JSON.stringify({
+                    requestId: payload.requestId,
+                    behavior: 'allow',
+                    updatedInput,
+                    permissionUpdates,
+                    feedback,
+                    contentBlocks,
+                  }),
+                })
+              },
+              onReject(feedback, contentBlocks) {
+                client.send({
+                  type: 'permission_response',
+                  data: JSON.stringify({
+                    requestId: payload.requestId,
+                    behavior: 'deny',
+                    feedback,
+                    contentBlocks,
+                  }),
+                })
+              },
+              async recheckPermission() {},
+            }
+            setToolUseConfirmQueue(queue => [...queue, confirmation])
           } catch {
             // Malformed permission request — ignore
           }
@@ -149,10 +161,10 @@ export function usePipePermissionForward({
 
         if (entry.type === 'permission_cancel') {
           try {
-            const payload = JSON.parse(content)
-            setToolUseConfirmQueue((queue: any[]) =>
+            const payload: PipePermissionCancelPayload = JSON.parse(content)
+            setToolUseConfirmQueue(queue =>
               queue.filter(
-                (item: any) => item.toolUseID !== `pipe:${payload.requestId}`,
+                item => item.toolUseID !== `pipe:${payload.requestId}`,
               ),
             )
           } catch {
@@ -161,7 +173,7 @@ export function usePipePermissionForward({
           return
         }
 
-        let message: any = null
+        let message: Message | null = null
 
         if (entry.type === 'stream' && content) {
           message = createSystemMessage(
@@ -181,7 +193,7 @@ export function usePipePermissionForward({
         }
 
         if (message) {
-          setMessages((prev: MessageType[]) => [...prev, message])
+          setMessages(prev => [...prev, message])
         }
       },
     )

@@ -1,4 +1,5 @@
-import React, { createContext, useContext } from 'react';
+import type React from 'react';
+import { createContext, useContext } from 'react';
 import type { FpsMetrics } from '../utils/fpsTracker.js';
 
 type FpsMetricsGetter = () => FpsMetrics | undefined;

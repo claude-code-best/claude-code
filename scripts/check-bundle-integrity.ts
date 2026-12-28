@@ -12,9 +12,9 @@
  *   bun scripts/check-bundle-integrity.ts ./dist    # 指定目录
  */
 
-import { readdir, readFile } from 'fs/promises'
-import { join, resolve, dirname, relative, posix } from 'path'
-import { fileURLToPath } from 'url'
+import { readdir, readFile } from 'node:fs/promises'
+import { join, resolve, dirname, relative, posix } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 // ─── 从 package.json 读取 dependencies 作为白名单 ────────────────
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -22,6 +22,7 @@ const pkg = JSON.parse(
   await readFile(join(__dirname, '..', 'package.json'), 'utf-8'),
 )
 const PKG_DEPS = new Set(Object.keys(pkg.dependencies ?? {}))
+const OPTIONAL_DEPS = new Set(Object.keys(pkg.optionalDependencies ?? {}))
 
 // ─── Node.js 内置模块白名单 ────────────────────────────────────────
 const NODE_BUILTINS = new Set([
@@ -231,6 +232,7 @@ async function main() {
           NODE_BUILTINS.has(mod) ||
           NODE_18_PLUS_BUILTINS.has(mod) ||
           PKG_DEPS.has(mod) ||
+          OPTIONAL_DEPS.has(mod) ||
           mod.startsWith('node:')
         )
           continue

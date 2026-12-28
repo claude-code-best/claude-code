@@ -2,7 +2,7 @@
  * UserGitHubWebhookMessage — render inbound GitHub webhook activity.
  */
 import type { TextBlockParam } from '@anthropic-ai/sdk/resources/index.mjs';
-import * as React from 'react';
+import type * as React from 'react';
 import { Box, Text } from '@anthropic/ink';
 import { extractTag } from '../../utils/messages.js';
 

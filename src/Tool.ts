@@ -7,9 +7,10 @@ import type {
   ElicitRequestURLParams,
   ElicitResult,
 } from '@modelcontextprotocol/sdk/types.js'
-import type { UUID } from 'crypto'
+import type { UUID } from 'node:crypto'
 import type { z } from 'zod/v4'
 import type { Command } from './commands.js'
+import type { QueryRunner } from './query/types.js'
 import type { CanUseToolFn } from './hooks/useCanUseTool.js'
 import type { ThinkingConfig } from './utils/thinking.js'
 
@@ -147,6 +148,8 @@ export type CompactProgressEvent =
   | { type: 'compact_end' }
 
 export type ToolUseContext = {
+  /** Propagate the session's query runner when deriving isolated agent contexts. */
+  runQuery: QueryRunner
   options: {
     commands: Command[]
     debug: boolean
@@ -353,22 +356,7 @@ export type ToolCallProgress<P extends ToolProgressData = ToolProgressData> = (
 // Type for any schema that outputs an object with string keys
 export type AnyObject = z.ZodType<{ [key: string]: unknown }>
 
-/**
- * Checks if a tool matches the given name (primary name or alias).
- */
-export function toolMatchesName(
-  tool: { name: string; aliases?: string[] },
-  name: string,
-): boolean {
-  return tool.name === name || (tool.aliases?.includes(name) ?? false)
-}
-
-/**
- * Finds a tool by name or alias from a list of tools.
- */
-export function findToolByName(tools: Tools, name: string): Tool | undefined {
-  return tools.find(t => toolMatchesName(t, name))
-}
+export { toolMatchesName, findToolByName } from '@claude-code-best/agent-tools'
 
 export type Tool<
   Input extends AnyObject = AnyObject,
@@ -784,17 +772,15 @@ const TOOL_DEFAULTS = {
 // tests relied on that), not the interface's strict signatures.
 type ToolDefaults = typeof TOOL_DEFAULTS
 
-// D infers the concrete object-literal type from the call site. The
-// constraint provides contextual typing for method parameters; `any` in
-// constraint position is structural and never leaks into the return type.
-// BuiltTool<D> mirrors runtime `{...TOOL_DEFAULTS, ...def}` at the type level.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type AnyToolDef = ToolDef<any, any, any>
+// Preserve literal tool signatures while checking every mandatory member.
+type AnyToolDef = Omit<ToolDef, 'renderToolUseRejectedMessage'> & {
+  // A renderer only sees the specific progress type emitted by its tool.
+  // The concrete definition (checked with satisfies ToolDef) retains that type.
+  renderToolUseRejectedMessage?: (...args: never[]) => React.ReactNode
+}
 
 export function buildTool<D extends AnyToolDef>(def: D): BuiltTool<D> {
-  // The runtime spread is straightforward; the `as` bridges the gap between
-  // the structural-any constraint and the precise BuiltTool<D> return. The
-  // type semantics are proven by the 0-error typecheck across all 60+ tools.
+  // Preserve narrower signatures for defaults overridden by the definition.
   return {
     ...TOOL_DEFAULTS,
     userFacingName: () => def.name,

@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { Box, Text, useAnimationFrame } from '@anthropic/ink';
 import type { Theme } from '@anthropic/ink';
 import type { AgentProgress } from '../progress/store.js';

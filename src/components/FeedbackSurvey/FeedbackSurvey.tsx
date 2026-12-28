@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import {
   type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
   logEvent,

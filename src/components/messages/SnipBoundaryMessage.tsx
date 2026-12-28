@@ -1,7 +1,7 @@
 /**
  * SnipBoundaryMessage — visual separator showing where conversation was snipped.
  */
-import * as React from 'react';
+import type * as React from 'react';
 import { Box, Text } from '@anthropic/ink';
 import type { Message } from '../../types/message.js';
 

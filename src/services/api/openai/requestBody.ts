@@ -4,7 +4,7 @@
  * triggering heavy module side-effects (OpenAI client, stream adapter, etc.).
  */
 import type { ChatCompletionCreateParamsStreaming } from 'openai/resources/chat/completions/completions.mjs'
-import { isEnvTruthy, isEnvDefinedFalsy } from '../../../utils/envUtils.js'
+import { isEnvTruthy, isEnvDefinedFalsy } from '../../../utils/envFlags.js'
 
 /**
  * Detect whether thinking mode should be enabled for this model.
@@ -69,9 +69,9 @@ export function resolveOpenAIMaxTokens(
  */
 export function buildOpenAIRequestBody(params: {
   model: string
-  messages: any[]
-  tools: any[]
-  toolChoice: any
+  messages: ChatCompletionCreateParamsStreaming['messages']
+  tools: NonNullable<ChatCompletionCreateParamsStreaming['tools']>
+  toolChoice: ChatCompletionCreateParamsStreaming['tool_choice']
   enableThinking: boolean
   maxTokens: number
   temperatureOverride?: number

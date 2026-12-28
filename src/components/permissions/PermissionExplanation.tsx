@@ -1,4 +1,5 @@
-import React, { Suspense, use, useState } from 'react';
+import type React from 'react';
+import { Suspense, use, useState } from 'react';
 import { Box, Text } from '@anthropic/ink';
 import { useKeybinding } from '../../keybindings/useKeybinding.js';
 import { logEvent } from '../../services/analytics/index.js';

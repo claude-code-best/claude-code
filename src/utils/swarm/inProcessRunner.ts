@@ -1479,17 +1479,16 @@ export async function runInProcessTeammate(
     for (let i = allMessages.length - 1; i >= 0; i--) {
       const m = allMessages[i]!
       if (m.type === 'assistant') {
-        const blocks = (m.message?.content ?? []) as any[]
-        for (const b of blocks) {
-          if (b?.type === 'tool_use') completionToolUseCount++
+        const content = m.message?.content
+        const blocks = Array.isArray(content) ? content : []
+        const textBlocks: AgentToolResult['content'] = []
+        for (const block of blocks) {
+          if (block?.type === 'tool_use') completionToolUseCount++
+          if (block?.type === 'text' && !lastAssistantContent.length) {
+            textBlocks.push({ type: 'text', text: block.text })
+          }
         }
-        const textBlocks = blocks.filter((b: any) => b?.type === 'text')
-        if (textBlocks.length > 0 && lastAssistantContent.length === 0) {
-          lastAssistantContent = textBlocks.map((b: any) => ({
-            type: 'text' as const,
-            text: b.text,
-          }))
-        }
+        if (textBlocks.length) lastAssistantContent = textBlocks
         if (!lastUsage && m.message?.usage) {
           lastUsage = m.message.usage as AgentToolResult['usage']
           completionTokens = getTokenCountFromUsage(

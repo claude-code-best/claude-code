@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, mock, test } from 'bun:test';
-import * as React from 'react';
+import type * as React from 'react';
 import { renderToString } from '../../../utils/staticRender.js';
 import type { Message } from '../../../types/message.js';
 

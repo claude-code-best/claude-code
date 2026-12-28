@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type React from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Box, Dialog, Text, useAnimationFrame } from '@anthropic/ink';
 import type { Theme } from '@anthropic/ink';
 import type { LocalJSXCommandContext, LocalJSXCommandOnDone } from '../../types/command.js';

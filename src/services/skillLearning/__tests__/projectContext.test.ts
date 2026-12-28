@@ -6,10 +6,10 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
-} from 'fs'
-import { tmpdir } from 'os'
-import { join } from 'path'
-import { execFileSync } from 'child_process'
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { execFileSync } from 'node:child_process'
 import { getClaudeConfigHomeDir } from '../../../utils/envUtils.js'
 import {
   getProjectContextPath,

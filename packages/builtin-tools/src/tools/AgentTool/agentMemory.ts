@@ -1,4 +1,4 @@
-import { join, normalize, sep } from 'path'
+import { join, normalize, sep } from 'node:path'
 import { getProjectRoot } from 'src/bootstrap/state.js'
 import { buildMemoryPrompt, ensureMemoryDirExists } from 'src/memdir/memdir.js'
 import { getMemoryBaseDir } from 'src/memdir/paths.js'

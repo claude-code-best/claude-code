@@ -1,7 +1,8 @@
 import { feature } from 'bun:bundle';
 import chalk from 'chalk';
 import figures from 'figures';
-import React, { useMemo } from 'react';
+import type React from 'react';
+import { useMemo } from 'react';
 import { Ansi, Box, color, Text, useTheme } from '@anthropic/ink';
 import { useAppState } from '../../state/AppState.js';
 import type { PermissionMode } from '../../utils/permissions/PermissionMode.js';

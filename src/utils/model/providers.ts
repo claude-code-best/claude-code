@@ -1,31 +1,30 @@
 import type { AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS } from '../../services/analytics/index.js'
 import { getInitialSettings } from '../settings/settings.js'
 import type { SettingsJson } from '../settings/types.js'
-import { isEnvTruthy } from '../envUtils.js'
 import type { APIProvider } from './providerClassification.js'
+import {
+  isFirstPartyBaseUrl,
+  resolveApiProvider,
+} from './providerResolution.js'
 
 export {
   type APIProvider,
   isThirdPartyAPIProvider,
 } from './providerClassification.js'
 
+/**
+ * Resolve the active provider from persisted settings and process environment.
+ *
+ * This compatibility wrapper remains the application-facing API while the
+ * pure resolver in providerResolution.ts is used by tests and infrastructure.
+ */
 export function getAPIProvider(
   settings: Pick<SettingsJson, 'modelType'> = getInitialSettings(),
 ): APIProvider {
-  const modelType = settings.modelType
-  if (modelType === 'openai') return 'openai'
-  if (modelType === 'gemini') return 'gemini'
-  if (modelType === 'grok') return 'grok'
-
-  if (isEnvTruthy(process.env.CLAUDE_CODE_USE_BEDROCK)) return 'bedrock'
-  if (isEnvTruthy(process.env.CLAUDE_CODE_USE_VERTEX)) return 'vertex'
-  if (isEnvTruthy(process.env.CLAUDE_CODE_USE_FOUNDRY)) return 'foundry'
-
-  if (isEnvTruthy(process.env.CLAUDE_CODE_USE_OPENAI)) return 'openai'
-  if (isEnvTruthy(process.env.CLAUDE_CODE_USE_GEMINI)) return 'gemini'
-  if (isEnvTruthy(process.env.CLAUDE_CODE_USE_GROK)) return 'grok'
-
-  return 'firstParty'
+  return resolveApiProvider({
+    modelType: settings.modelType,
+    env: process.env,
+  })
 }
 
 export function getAPIProviderForStatsig(): AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS {
@@ -38,19 +37,8 @@ export function getAPIProviderForStatsig(): AnalyticsMetadata_I_VERIFIED_THIS_IS
  * (or api-staging.anthropic.com for ant users).
  */
 export function isFirstPartyAnthropicBaseUrl(): boolean {
-  const baseUrl = process.env.ANTHROPIC_BASE_URL
-  // TODO: 这里会有问题, 只配置了 openai 协议的用户, 按理说会为 true 导致问题
-  if (!baseUrl) {
-    return true
-  }
-  try {
-    const host = new URL(baseUrl).host
-    const allowedHosts = ['api.anthropic.com']
-    if (process.env.USER_TYPE === 'ant') {
-      allowedHosts.push('api-staging.anthropic.com')
-    }
-    return allowedHosts.includes(host)
-  } catch {
-    return false
-  }
+  return isFirstPartyBaseUrl({
+    baseUrl: process.env.ANTHROPIC_BASE_URL,
+    userType: process.env.USER_TYPE,
+  })
 }

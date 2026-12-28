@@ -54,7 +54,7 @@ export async function rollback(
   }
 
   // Version rollback via npm/bun
-  const { spawnSync } = await import('child_process')
+  const { spawnSync } = await import('node:child_process')
   const result = spawnSync(
     'npm',
     ['install', '-g', `@anthropic-ai/claude-code@${target}`],

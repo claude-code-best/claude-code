@@ -1,2 +1,1 @@
-// Auto-generated type stub — replace with real implementation
-export type expandPath = any
+export type expandPath = typeof import('src/utils/path.js').expandPath

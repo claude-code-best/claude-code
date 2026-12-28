@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from 'react'
 import type { InputEvent } from '../core/events/input-event.js'
-import { type Key } from '../core/events/input-event.js'
+import type { Key } from '../core/events/input-event.js'
 import useInput from '../hooks/use-input.js'
 import { useOptionalKeybindingContext } from './KeybindingContext.js'
 import type { KeybindingContextName } from './types.js'

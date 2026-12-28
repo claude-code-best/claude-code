@@ -1,5 +1,5 @@
-import { fileURLToPath } from 'url'
-import * as path from 'path'
+import { fileURLToPath } from 'node:url'
+import * as path from 'node:path'
 
 /**
  * Resolve the dist root directory from the current module's location.

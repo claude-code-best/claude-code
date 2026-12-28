@@ -11,7 +11,7 @@ import React, {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { fileURLToPath } from 'url';
+import { fileURLToPath } from 'node:url';
 import { ModalContext } from '../context/modalContext.js';
 import { PromptOverlayProvider, usePromptOverlay, usePromptOverlayDialog } from '../context/promptOverlayContext.js';
 import { useTerminalSize } from '../hooks/useTerminalSize.js';

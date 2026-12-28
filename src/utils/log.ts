@@ -1,8 +1,8 @@
 import { feature } from 'bun:bundle'
 import type { BetaMessageStreamParams } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
-import { readdir, readFile, stat } from 'fs/promises'
+import { readdir, readFile, stat } from 'node:fs/promises'
 import memoize from 'lodash-es/memoize.js'
-import { join } from 'path'
+import { join } from 'node:path'
 import type { QuerySource } from 'src/constants/querySource.js'
 import {
   setLastAPIRequest,
@@ -228,16 +228,16 @@ export async function getErrorLogByIndex(
  * @private
  */
 async function loadLogList(path: string): Promise<LogOption[]> {
-  let files: Awaited<ReturnType<typeof readdir>>
+  let files: string[]
   try {
-    files = (await readdir(path, { withFileTypes: true })) as any
+    files = await readdir(path)
   } catch {
     logError(new Error(`No logs found at ${path}`))
     return []
   }
   const logData = await Promise.all(
     files.map(async (file, i) => {
-      const fullPath = join(path, String(file.name))
+      const fullPath = join(path, file)
       const content = await readFile(fullPath, { encoding: 'utf8' })
       const messages = jsonParse(content) as SerializedMessage[]
       const firstMessage = messages[0]

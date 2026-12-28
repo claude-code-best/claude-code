@@ -15,7 +15,7 @@ import { ChatInput } from '../../components/chat/ChatInput';
 import { TooltipProvider } from '../../components/ui/tooltip';
 
 // ACP chat components
-import { ACPClient, DisconnectRequestedError } from '../acp/client';
+import { type ACPClient, DisconnectRequestedError } from '../acp/client';
 import { createRelayClient } from '../acp/relay-client';
 import { ACPMain } from '../../components/ACPMain';
 

@@ -2,8 +2,8 @@
  * OSC (Operating System Command) Types and Parser
  */
 
-import { Buffer } from 'buffer'
-import { execFile as nodeExecFile } from 'child_process'
+import { Buffer } from 'node:buffer'
+import { execFile as nodeExecFile } from 'node:child_process'
 import { BEL, ESC, ESC_TYPE, SEP } from './ansi.js'
 
 /** Promise-based wrapper around child_process.execFile */

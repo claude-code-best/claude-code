@@ -11,7 +11,7 @@
  * - Return result objects indicating success/failure with messages
  * - Can throw errors for unexpected failures
  */
-import { dirname, join } from 'path'
+import { dirname, join } from 'node:path'
 import { getOriginalCwd } from '../../bootstrap/state.js'
 import { isBuiltinPluginId } from '../../plugins/builtinPlugins.js'
 import type { LoadedPlugin, PluginManifest } from '../../types/plugin.js'
@@ -68,19 +68,12 @@ import {
 } from '../../utils/settings/settings.js'
 import { plural } from '../../utils/stringUtils.js'
 
-/** Valid installable scopes (excludes 'managed' which can only be installed from managed-settings.json) */
-export const VALID_INSTALLABLE_SCOPES = ['user', 'project', 'local'] as const
-
-/** Installation scope type derived from VALID_INSTALLABLE_SCOPES */
-export type InstallableScope = (typeof VALID_INSTALLABLE_SCOPES)[number]
-
-/** Valid scopes for update operations (includes 'managed' since managed plugins can be updated) */
-export const VALID_UPDATE_SCOPES: readonly PluginScope[] = [
-  'user',
-  'project',
-  'local',
-  'managed',
-] as const
+import {
+  type InstallableScope,
+  VALID_INSTALLABLE_SCOPES,
+  VALID_UPDATE_SCOPES,
+} from './pluginScopes.js'
+export { type InstallableScope, VALID_INSTALLABLE_SCOPES, VALID_UPDATE_SCOPES }
 
 /**
  * Assert that a scope is a valid installable scope at runtime

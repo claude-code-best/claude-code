@@ -1,5 +1,5 @@
-import { mkdir, writeFile } from 'fs/promises'
-import { join, resolve } from 'path'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 import { lock } from './lockfile.js'
 
 const persistenceLocks = new Map<string, Promise<void>>()

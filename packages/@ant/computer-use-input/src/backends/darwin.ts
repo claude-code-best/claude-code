@@ -5,8 +5,8 @@
  * mouse and keyboard via CoreGraphics events and System Events.
  */
 
-import { execFile, execFileSync } from 'child_process'
-import { promisify } from 'util'
+import { execFile, execFileSync } from 'node:child_process'
+import { promisify } from 'node:util'
 import type { FrontmostAppInfo, InputBackend } from '../types.js'
 
 const execFileAsync = promisify(execFile)

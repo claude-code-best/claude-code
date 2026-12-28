@@ -5,48 +5,13 @@
 import '../utils/performanceShim.js';
 import { feature } from 'bun:bundle';
 import { isEnvTruthy } from '../utils/envUtils.js';
+import { configureInteractiveStreams, configureRuntimeEnvironment, installMacroFallback } from './runtime.js';
 
-// Runtime fallback for MACRO.* when not injected by build/dev defines.
-// This happens when running cli.tsx directly (not via `bun run dev` or built dist/).
-if (typeof globalThis.MACRO === 'undefined') {
-  (globalThis as any).MACRO = {
-    VERSION: process.env.CLAUDE_CODE_VERSION || '2.1.888',
-    BUILD_TIME: new Date().toISOString(),
-    FEEDBACK_CHANNEL: '',
-    ISSUES_EXPLAINER: '',
-    NATIVE_PACKAGE_URL: '',
-    PACKAGE_URL: '',
-    VERSION_CHANGELOG: '',
-  };
-}
-
-if (isEnvTruthy(process.env.CLAUDE_CODE_FORCE_INTERACTIVE)) {
-  for (const stream of [process.stdin, process.stdout, process.stderr]) {
-    if (!stream.isTTY) {
-      try {
-        Object.defineProperty(stream, 'isTTY', {
-          value: true,
-          configurable: true,
-        });
-      } catch {
-        // Best-effort dev-only override for nested bun launch on Windows.
-      }
-    }
-  }
-}
-
-// Bugfix for corepack auto-pinning, which adds yarnpkg to peoples' package.jsons
-// eslint-disable-next-line custom-rules/no-top-level-side-effects
-process.env.COREPACK_ENABLE_AUTO_PIN = '0';
-
-// Set max heap size for child processes in CCR environments (containers have 16GB)
-// eslint-disable-next-line custom-rules/no-top-level-side-effects, custom-rules/no-process-env-top-level, custom-rules/safe-env-boolean-check
-if (process.env.CLAUDE_CODE_REMOTE === 'true') {
-  // eslint-disable-next-line custom-rules/no-top-level-side-effects, custom-rules/no-process-env-top-level
-  const existing = process.env.NODE_OPTIONS || '';
-  // eslint-disable-next-line custom-rules/no-top-level-side-effects, custom-rules/no-process-env-top-level
-  process.env.NODE_OPTIONS = existing ? `${existing} --max-old-space-size=8192` : '--max-old-space-size=8192';
-}
+// Runtime setup stays in isolated helpers so it can be tested independently of
+// the full Commander/Ink module graph.
+installMacroFallback();
+configureInteractiveStreams(isEnvTruthy(process.env.CLAUDE_CODE_FORCE_INTERACTIVE));
+configureRuntimeEnvironment();
 
 // Harness-science L0 ablation baseline. Inlined here (not init.ts) because
 // BashTool/AgentTool/PowerShellTool capture DISABLE_BACKGROUND_TASKS into

@@ -1,10 +1,12 @@
+import { getProjectsDir, getProjectDir } from './projectPaths.js'
+export { getProjectsDir, getProjectDir }
 import { feature } from 'bun:bundle'
-import type { UUID } from 'crypto'
-import type { Dirent } from 'fs'
+import type { UUID } from 'node:crypto'
+import type { Dirent } from 'node:fs'
 // Sync fs primitives for readFileTailSync — separate from fs/promises
 // imports above. Named (not wildcard) per CLAUDE.md style; no collisions
 // with the async-suffixed names.
-import { closeSync, fstatSync, openSync, readSync } from 'fs'
+import { closeSync, fstatSync, openSync, readSync } from 'node:fs'
 import {
   appendFile as fsAppendFile,
   open as fsOpen,
@@ -14,9 +16,8 @@ import {
   stat,
   unlink,
   writeFile,
-} from 'fs/promises'
-import memoize from 'lodash-es/memoize.js'
-import { basename, dirname, join } from 'path'
+} from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
 import {
   type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
   logEvent,
@@ -70,7 +71,7 @@ import { updateSessionName } from './concurrentSessions.js'
 import { getCwd } from './cwd.js'
 import { logForDebugging } from './debug.js'
 import { logForDiagnosticsNoPII } from './diagLogs.js'
-import { getClaudeConfigHomeDir, isEnvTruthy } from './envUtils.js'
+import { isEnvTruthy } from './envUtils.js'
 import { isFsInaccessible } from './errors.js'
 import type { FileHistorySnapshot } from './fileHistory.js'
 import { formatFileSize } from './format.js'
@@ -194,10 +195,6 @@ const EPHEMERAL_PROGRESS_TYPES = new Set([
 ])
 export function isEphemeralToolProgress(dataType: unknown): boolean {
   return typeof dataType === 'string' && EPHEMERAL_PROGRESS_TYPES.has(dataType)
-}
-
-export function getProjectsDir(): string {
-  return join(getClaudeConfigHomeDir(), 'projects')
 }
 
 export function getTranscriptPath(): string {
@@ -428,15 +425,6 @@ function getEntrypoint(): string | undefined {
 export function isCustomTitleEnabled(): boolean {
   return true
 }
-
-// Memoized: called 12+ times per turn via hooks.ts createBaseHookInput
-// (PostToolUse path, 5×/turn) + various save* functions. Input is a cwd
-// string; homedir/env/regex are all session-invariant so the result is
-// stable for a given input. Worktree switches just change the key — no
-// cache clear needed.
-export const getProjectDir = memoize((projectDir: string): string => {
-  return join(getProjectsDir(), sanitizePath(projectDir))
-})
 
 let project: Project | null = null
 let cleanupRegistered = false
@@ -3252,7 +3240,7 @@ async function scanPreBoundaryMetadata(
   filePath: string,
   endOffset: number,
 ): Promise<string[]> {
-  const { createReadStream } = await import('fs')
+  const { createReadStream } = await import('node:fs')
   const NEWLINE = 0x0a
 
   const stream = createReadStream(filePath, { end: endOffset - 1 })

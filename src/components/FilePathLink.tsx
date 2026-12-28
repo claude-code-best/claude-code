@@ -1,5 +1,5 @@
-import React from 'react';
-import { pathToFileURL } from 'url';
+import type React from 'react';
+import { pathToFileURL } from 'node:url';
 import { Link } from '@anthropic/ink';
 
 type Props = {

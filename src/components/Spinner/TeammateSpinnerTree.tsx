@@ -1,7 +1,7 @@
 import figures from 'figures';
-import * as React from 'react';
+import type * as React from 'react';
 import { Box, Text, type TextProps } from '@anthropic/ink';
-import { useAppState } from '../../state/AppState.js';
+import { useAppState } from '../../state/appStateAccess.js';
 import { getRunningTeammatesSorted } from '../../tasks/InProcessTeammateTask/InProcessTeammateTask.js';
 import { formatNumber } from '../../utils/format.js';
 import { TeammateSpinnerLine } from './TeammateSpinnerLine.js';

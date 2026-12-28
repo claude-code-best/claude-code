@@ -1,5 +1,5 @@
-import { basename } from 'path';
-import React from 'react';
+import { basename } from 'node:path';
+import type React from 'react';
 import type { z } from 'zod/v4';
 import { Text } from '@anthropic/ink';
 import { NotebookEditTool } from '@claude-code-best/builtin-tools/tools/NotebookEditTool/NotebookEditTool.js';
