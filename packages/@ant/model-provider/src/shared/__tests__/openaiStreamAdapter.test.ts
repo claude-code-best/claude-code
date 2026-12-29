@@ -491,6 +491,126 @@ describe('thinking support (reasoning_content)', () => {
     expect(thinkingDeltas.length).toBe(0)
   })
 
+  test('ignores an empty reasoning_content marker repeated mid-answer', async () => {
+    // DeepSeek v4 repeats reasoning_content: "" after the answer has started.
+    // The extra marker must not open a second thinking block or move the
+    // following text deltas into it.
+    const events = await collectEvents([
+      makeChunk({
+        choices: [
+          {
+            index: 0,
+            delta: { reasoning_content: 'thinking' },
+            finish_reason: null,
+          },
+        ],
+      }),
+      makeChunk({
+        choices: [
+          {
+            index: 0,
+            delta: { content: '我是 Deep' },
+            finish_reason: null,
+          },
+        ],
+      }),
+      makeChunk({
+        choices: [
+          {
+            index: 0,
+            delta: { reasoning_content: '' },
+            finish_reason: null,
+          },
+        ],
+      }),
+      makeChunk({
+        choices: [
+          {
+            index: 0,
+            delta: { content: 'Seek' },
+            finish_reason: null,
+          },
+        ],
+      }),
+      makeChunk({
+        choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
+      }),
+    ])
+
+    const blockStarts = events.filter(
+      e => e.type === 'content_block_start',
+    ) as any[]
+    expect(blockStarts.length).toBe(2)
+    expect(blockStarts[0].content_block.type).toBe('thinking')
+    expect(blockStarts[1].content_block.type).toBe('text')
+
+    const textDeltas = events.filter(
+      e => e.type === 'content_block_delta' && e.delta.type === 'text_delta',
+    ) as any[]
+    expect(textDeltas.map(e => e.index)).toEqual([1, 1])
+    expect(textDeltas.map(e => e.delta.text).join('')).toBe('我是 DeepSeek')
+  })
+
+  test('closes the open text block when reasoning resumes mid-answer', async () => {
+    const events = await collectEvents([
+      makeChunk({
+        choices: [
+          {
+            index: 0,
+            delta: { content: 'first part' },
+            finish_reason: null,
+          },
+        ],
+      }),
+      makeChunk({
+        choices: [
+          {
+            index: 0,
+            delta: { reasoning_content: 'wait, let me recheck' },
+            finish_reason: null,
+          },
+        ],
+      }),
+      makeChunk({
+        choices: [
+          {
+            index: 0,
+            delta: { content: 'second part' },
+            finish_reason: null,
+          },
+        ],
+      }),
+      makeChunk({
+        choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
+      }),
+    ])
+
+    const blockStarts = events.filter(
+      e => e.type === 'content_block_start',
+    ) as any[]
+    expect(blockStarts.map(b => b.content_block.type)).toEqual([
+      'text',
+      'thinking',
+      'text',
+    ])
+    expect(blockStarts.map(b => b.index)).toEqual([0, 1, 2])
+
+    const textStop = events.findIndex(
+      e => e.type === 'content_block_stop' && e.index === 0,
+    )
+    const thinkingStart = events.findIndex(
+      e =>
+        e.type === 'content_block_start' &&
+        e.content_block.type === 'thinking',
+    )
+    expect(textStop).toBeLessThan(thinkingStart)
+
+    const textDeltas = events.filter(
+      e => e.type === 'content_block_delta' && e.delta.type === 'text_delta',
+    ) as any[]
+    expect(textDeltas.map(e => e.index)).toEqual([0, 2])
+  })
+
   test('thinking block index is 0, text block index is 1', async () => {
     const events = await collectEvents([
       makeChunk({

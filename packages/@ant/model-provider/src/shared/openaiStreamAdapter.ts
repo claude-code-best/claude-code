@@ -51,6 +51,9 @@ export async function* adaptOpenAIStreamToAnthropic(
 
   // Track thinking block state
   let thinkingBlockOpen = false
+  // Whether a thinking block has been emitted; DeepSeek v4 repeats
+  // reasoning_content: "" mid-answer and that extra marker is ignored.
+  let thinkingBlockEmitted = false
 
   // Track text block state
   let textBlockOpen = false
@@ -136,10 +139,25 @@ export async function* adaptOpenAIStreamToAnthropic(
     // empty thinking block must round-trip back to the API in subsequent
     // requests, otherwise DeepSeek rejects with 400.
     const reasoningContent = (delta as any).reasoning_content
-    if (reasoningContent != null) {
+    if (
+      reasoningContent != null &&
+      !(reasoningContent === '' && thinkingBlockEmitted)
+    ) {
       if (!thinkingBlockOpen) {
+        // A real switch back to reasoning mid-answer closes the open text
+        // block, so the text after it starts a block of its own.
+        if (textBlockOpen) {
+          yield {
+            type: 'content_block_stop',
+            index: currentContentIndex,
+          } as BetaRawMessageStreamEvent
+          openBlockIndices.delete(currentContentIndex)
+          textBlockOpen = false
+        }
+
         currentContentIndex++
         thinkingBlockOpen = true
+        thinkingBlockEmitted = true
         openBlockIndices.add(currentContentIndex)
 
         yield {
