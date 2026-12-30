@@ -14,6 +14,7 @@ import {
   storePastedText,
 } from './utils/pasteStore.js'
 import { pasteId, type PasteRanges, renderPastes } from './utils/pasteRanges.js'
+import { parseReferences } from './utils/pasteReferences.js'
 import { sleep } from './utils/sleep.js'
 import { jsonParse, jsonStringify } from './utils/slowOperations.js'
 
@@ -42,38 +43,12 @@ type StoredPastedContent = {
  * user-friendly than other ID options.
  */
 
-// Note: The original text paste implementation would consider input like
-// "line1\nline2\nline3" to have +2 lines, not 3 lines. We preserve that
-// behavior here.
-export function getPastedTextRefNumLines(text: string): number {
-  return (text.match(/\r\n|\r|\n/g) || []).length
-}
-
-export function formatPastedTextRef(id: number, numLines: number): string {
-  if (numLines === 0) {
-    return `[Pasted text #${id}]`
-  }
-  return `[Pasted text #${id} +${numLines} lines]`
-}
-
-export function formatImageRef(id: number): string {
-  return `[Image #${id}]`
-}
-
-export function parseReferences(
-  input: string,
-): Array<{ id: number; match: string; index: number }> {
-  const referencePattern =
-    /\[(Pasted text|Image|\.\.\.Truncated text) #(\d+)(?: \+\d+ lines)?(\.)*\]/g
-  const matches = [...input.matchAll(referencePattern)]
-  return matches
-    .map(match => ({
-      id: parseInt(match[2] || '0', 10),
-      match: match[0],
-      index: match.index,
-    }))
-    .filter(match => match.id > 0)
-}
+export {
+  formatImageRef,
+  formatPastedTextRef,
+  getPastedTextRefNumLines,
+  parseReferences,
+} from './utils/pasteReferences.js'
 
 export { wrapPastedContent } from './utils/pasteRanges.js'
 

@@ -9,6 +9,7 @@ import {
   hasCommandsInQueue,
   isSlashCommand,
   peek,
+  popAllEditable,
   resetCommandQueue,
 } from '../messageQueueManager.js'
 
@@ -212,4 +213,19 @@ describe('messageQueueManager priority ordering', () => {
     expect(dequeue()!.value).toBe('next')
     expect(dequeue()!.value).toBe('later')
   })
+})
+
+test('queue recall restores distinct text pastes and keeps the editor cursor', () => {
+  for (const value of ['one', 'two']) {
+    enqueue({
+      value,
+      mode: 'prompt',
+      pasteRanges: [{ start: 0, end: 3, id: 'abcd' }],
+    })
+  }
+  const input = '[Image #1]'
+  const result = popAllEditable(input, 2)!
+  expect(result.text).toBe('[Pasted text #2]\n[Pasted text #3]\n[Image #1]')
+  expect(result.cursorOffset).toBe(result.text.indexOf(input) + 2)
+  expect(result.textPastes.map(p => p.content)).toEqual(['one', 'two'])
 })

@@ -58,16 +58,17 @@ export function slicePastes(
     .filter(range => range.start < range.end)
 }
 
-export function renderQuestion(
-  question: string,
-  paste?: { input: string; ranges: PasteRanges },
-): string {
-  if (!paste) return question
+type PromptPaste = { input: string; ranges: PasteRanges }
+
+export function argumentPastes(args: string, paste?: PromptPaste): PasteRanges {
+  if (!args || !paste) return []
   const input = paste.input.trimEnd()
-  if (!input.endsWith(question)) return question
-  const offset = input.length - question.length
-  const ranges = slicePastes(paste.ranges, offset, question.length)
-  return renderPastes(question, ranges)
+  if (!input.endsWith(args)) return []
+  return slicePastes(paste.ranges, input.length - args.length, args.length)
+}
+
+export function renderQuestion(question: string, paste?: PromptPaste): string {
+  return renderPastes(question, argumentPastes(question, paste))
 }
 
 // Work on an API copy. Consume the metadata before adjacent messages merge.

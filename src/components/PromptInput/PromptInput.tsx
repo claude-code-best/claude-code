@@ -404,6 +404,12 @@ function PromptInput({
   if (nextPasteIdRef.current === -1) {
     nextPasteIdRef.current = getInitialPasteId(messages);
   }
+  // Recalled text pastes can occupy IDs beyond the current counter.
+  useEffect(() => {
+    for (const paste of Object.values(pastedContents)) {
+      if (paste.type === 'text') nextPasteIdRef.current = Math.max(nextPasteIdRef.current, paste.id + 1);
+    }
+  }, [pastedContents]);
   // Armed by onImagePaste; if the very next keystroke is a non-space
   // printable, inputFilter prepends a space before it. Any other input
   // (arrow, escape, backspace, paste, space) disarms without inserting.
@@ -1436,7 +1442,7 @@ function PromptInput({
 
   // Function to get the queued command for editing. Returns true if commands were popped.
   const popAllCommandsFromQueue = useCallback((): boolean => {
-    const result = popAllEditable(input, cursorOffset);
+    const result = popAllEditable(input, cursorOffset, pastedContents);
     if (!result) {
       return false;
     }
@@ -1445,19 +1451,17 @@ function PromptInput({
     onModeChange('prompt'); // Always prompt mode for queued commands
     setCursorOffset(result.cursorOffset);
 
-    // Restore images from queued commands to pastedContents
-    if (result.images.length > 0) {
+    const pastes = [...result.images, ...result.textPastes];
+    if (pastes.length) {
       setPastedContents(prev => {
-        const newContents = { ...prev };
-        for (const image of result.images) {
-          newContents[image.id] = image;
-        }
-        return newContents;
+        const next = { ...prev };
+        for (const paste of pastes) next[paste.id] = paste;
+        return next;
       });
     }
 
     return true;
-  }, [trackAndSetInput, onModeChange, input, cursorOffset, setPastedContents]);
+  }, [trackAndSetInput, onModeChange, input, cursorOffset, pastedContents, setPastedContents]);
 
   // Insert the at-mentioned reference (the file and, optionally, a line range) when
   // we receive an at-mentioned notification the IDE.

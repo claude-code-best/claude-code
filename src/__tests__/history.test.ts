@@ -8,7 +8,12 @@ import {
   expandWithPasteRanges,
   wrapPastedContent,
 } from '../history'
-import { renderQuestion, renderUserPastes } from '../utils/pasteRanges'
+import {
+  argumentPastes,
+  renderQuestion,
+  renderUserPastes,
+} from '../utils/pasteRanges'
+import { createPasteRestorer } from '../utils/pasteReferences'
 
 describe('getPastedTextRefNumLines', () => {
   test('returns 0 for single line (no newline)', () => {
@@ -314,5 +319,31 @@ describe('model-only paste boundaries', () => {
     expect(renderUserPastes(user)).toEqual(api)
     expect(renderUserPastes(api)).toBe(api)
     expect(user.message.content[0]).toEqual({ type: 'text', text: 'same' })
+  })
+})
+
+describe('editing text pastes', () => {
+  test('restores a multiline paste beside images and literal references', () => {
+    const raw = '🙂 [Image #1] [Pasted text #2] same\nsame'
+    const { restore, textPastes } = createPasteRestorer([raw], [3])
+    const text = restore(raw, [
+      { start: raw.indexOf('same'), end: raw.length, id: 'a123', path: '/x' },
+    ])
+    expect(text).toBe('🙂 [Image #1] [Pasted text #2] [Pasted text #4 +1 lines]')
+    expect(textPastes[0]?.sourcePath).toBe('/x')
+    const again = expandWithPasteRanges(text, { 4: textPastes[0]! })
+    expect(again.text).toBe(raw)
+    expect(again.ranges[0]?.start).toBe(raw.indexOf('same'))
+  })
+
+  test('clips a pasted /review prefix and preserves typed arguments', () => {
+    const input = '/review same same'
+    const ranges = [{ start: 0, end: 12, id: 'abcd' }]
+    expect(argumentPastes('same same', { input, ranges })).toEqual([
+      { start: 0, end: 4, id: 'abcd' },
+    ])
+    expect(renderQuestion('same same', { input, ranges })).toBe(
+      '<pasted_content id="abcd">\nsame\n</pasted_content id="abcd"> same',
+    )
   })
 })

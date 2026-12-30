@@ -65,6 +65,7 @@ import {
   prepareUserContent,
 } from '../messages.js';
 import type { ModelAlias } from '../model/aliases.js';
+import { argumentPastes, type PasteRanges, renderPastes, renderQuestion } from '../pasteRanges.js';
 import { parseToolListFromCLI } from '../permissions/permissionSetup.js';
 import { hasPermissionsToUseTool } from '../permissions/permissions.js';
 import { isOfficialMarketplaceName, parsePluginIdentifier } from '../plugins/pluginIdentifier.js';
@@ -133,7 +134,7 @@ async function executeForkedSlashCommand(
 
   const { skillContent, modifiedGetAppState, baseAgent, promptMessages } = await prepareForkedCommandContext(
     command,
-    args,
+    renderQuestion(args, context.promptPaste),
     context,
   );
 
@@ -957,6 +958,7 @@ async function getMessagesForSlashCommand(
             precedingInputBlocks,
             imageContentBlocks,
             uuid,
+            argumentPastes(args, context.promptPaste),
           );
         } catch (e) {
           // Handle abort errors specially to show proper "Interrupted" message
@@ -1088,7 +1090,20 @@ async function getMessagesForPromptSlashCommand(
   precedingInputBlocks: ContentBlockParam[] = [],
   imageContentBlocks: ContentBlockParam[] = [],
   uuid?: string,
+  ranges: PasteRanges = [],
 ): Promise<SlashCommandResult> {
+  // Keep the command breadcrumb editable. Only its API copy gets tags.
+  const metadata = formatCommandLoadingMetadata(command, args);
+  const commandMessage = createUserMessage({ content: metadata, uuid });
+  if (ranges.length && metadata.endsWith(`<command-args>${args}</command-args>`)) {
+    const offset = metadata.length - '</command-args>'.length - args.length;
+    commandMessage.pasteRanges = ranges.map(range => ({
+      ...range,
+      start: range.start + offset,
+      end: range.end + offset,
+    }));
+  }
+
   // In coordinator mode (main thread only), skip loading the full skill content
   // and permissions. The coordinator only has Agent + TaskStop tools, so the
   // skill content and allowedTools are useless. Instead, send a brief summary
@@ -1099,7 +1114,6 @@ async function getMessagesForPromptSlashCommand(
   // subagents, letting workers fall through to getPromptForCommand and receive
   // the real skill content when they invoke the Skill tool.
   if (feature('COORDINATOR_MODE') && isEnvTruthy(process.env.CLAUDE_CODE_COORDINATOR_MODE) && !context.agentId) {
-    const metadata = formatCommandLoadingMetadata(command, args);
     const parts: string[] = [`Skill "/${command.name}" is available for workers.`];
     if (command.description) {
       parts.push(`Description: ${command.description}`);
@@ -1117,7 +1131,7 @@ async function getMessagesForPromptSlashCommand(
     const summaryContent: ContentBlockParam[] = [{ type: 'text', text: parts.join('\n') }];
     return {
       messages: [
-        createUserMessage({ content: metadata, uuid }),
+        commandMessage,
         createUserMessage({ content: summaryContent, isMeta: true }),
       ],
       shouldQuery: true,
@@ -1127,7 +1141,8 @@ async function getMessagesForPromptSlashCommand(
     };
   }
 
-  const result = await command.getPromptForCommand(args, context);
+  // Only prompt commands interpolate this value into model instructions.
+  const result = await command.getPromptForCommand(renderPastes(args, ranges), context);
 
   // Register skill hooks if defined. Under ["hooks"]-only (skills not locked),
   // user skills still load and reach this point — block hook REGISTRATION here
@@ -1153,8 +1168,6 @@ async function getMessagesForPromptSlashCommand(
     .map(b => b.text)
     .join('\n\n');
   addInvokedSkill(command.name, skillPath, skillContent, getAgentContext()?.agentId ?? null);
-
-  const metadata = formatCommandLoadingMetadata(command, args);
 
   const additionalAllowedTools = parseToolListFromCLI(command.allowedTools ?? []);
 
@@ -1185,10 +1198,7 @@ async function getMessagesForPromptSlashCommand(
   );
 
   const messages = [
-    createUserMessage({
-      content: metadata,
-      uuid,
-    }),
+    commandMessage,
     createUserMessage({
       content: mainMessageContent,
       isMeta: true,
