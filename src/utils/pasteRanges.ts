@@ -58,6 +58,56 @@ export function slicePastes(
     .filter(range => range.start < range.end)
 }
 
+// Expand template text only. Pasted literals are opaque, and their new
+// offsets follow the actual length of each expanded prefix.
+export function expandPromptVariables(
+  prompt: { text: string; ranges: PasteRanges },
+  sessionId: string,
+  directory?: string,
+  expandPlugin?: (text: string) => string,
+): { text: string; ranges: PasteRanges } {
+  const skillDir =
+    process.platform === 'win32' ? directory?.replace(/\\/g, '/') : directory
+  function expand(value: string) {
+    return (expandPlugin?.(value) ?? value)
+      .replace(/\$\{CLAUDE_SKILL_DIR\}/g, match => skillDir || match)
+      .replace(/\$\{CLAUDE_SESSION_ID\}/g, () => sessionId)
+  }
+
+  let text = ''
+  let cursor = 0
+  const ranges = prompt.ranges.map(range => {
+    text += expand(prompt.text.slice(cursor, range.start))
+    const start = text.length
+    text += prompt.text.slice(range.start, range.end)
+    cursor = range.end
+    return { ...range, start, end: text.length }
+  })
+  text += expand(prompt.text.slice(cursor))
+  return { text, ranges }
+}
+
+// Edits are ordered by source position. Keep shell output literal, and
+// render only the surviving parts of the original prompt between edits.
+export function renderShellEdits(
+  text: string,
+  ranges: PasteRanges,
+  edits: ({ start: number; end: number; output: string } | undefined)[],
+): string {
+  let cursor = 0
+  let result = ''
+  function originalUntil(end: number) {
+    const spans = slicePastes(ranges, cursor, end - cursor)
+    return renderPastes(text.slice(cursor, end), spans)
+  }
+  for (const edit of edits) {
+    if (!edit || edit.start < cursor) continue
+    result += originalUntil(edit.start) + edit.output
+    cursor = edit.end
+  }
+  return result + originalUntil(text.length)
+}
+
 type PromptPaste = { input: string; ranges: PasteRanges }
 
 export function argumentPastes(args: string, paste?: PromptPaste): PasteRanges {

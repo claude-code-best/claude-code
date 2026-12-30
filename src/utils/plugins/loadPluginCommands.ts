@@ -5,7 +5,7 @@ import type { Command } from '../../types/command.js'
 import { getPluginErrorMessage } from '../../types/plugin.js'
 import {
   parseArgumentNames,
-  substituteArguments,
+  substitutePromptArguments,
 } from '../argumentSubstitution.js'
 import { logForDebugging } from '../debug.js'
 import { EFFORT_LEVELS, parseEffortValue } from '../effort.js'
@@ -24,6 +24,7 @@ import {
   parseSlashCommandToolsFromFrontmatter,
 } from '../markdownConfigLoader.js'
 import { parseUserSpecifiedModel } from '../model/model.js'
+import { expandPromptVariables } from '../pasteRanges.js'
 import { executeShellCommandsInPrompt } from '../promptShellExecution.js'
 import { loadAllPluginsCacheOnly } from './pluginLoader.js'
 import {
@@ -323,60 +324,38 @@ function createPluginCommand(
       userFacingName(): string {
         return displayName || commandName
       },
-      async getPromptForCommand(args, context) {
+      async getPromptForCommand(args, context, ranges) {
         // For skills from skills/ directory, include base directory
-        let finalContent = config.isSkillMode
+        const template = config.isSkillMode
           ? `Base directory for this skill: ${dirname(file.filePath)}\n\n${content}`
           : content
 
-        finalContent = substituteArguments(
-          finalContent,
+        const prompt = substitutePromptArguments(
+          template,
           args,
-          true,
           argumentNames,
+          ranges,
         )
-
-        // Replace ${CLAUDE_PLUGIN_ROOT} and ${CLAUDE_PLUGIN_DATA} with their paths
-        finalContent = substitutePluginVariables(finalContent, {
-          path: pluginPath,
-          source: sourceName,
-        })
-
-        // Replace ${user_config.X} with saved option values. Sensitive keys
-        // resolve to a descriptive placeholder instead — skill content goes to
-        // the model prompt and we don't put secrets there.
-        if (pluginManifest.userConfig) {
-          finalContent = substituteUserConfigInContent(
-            finalContent,
-            loadPluginOptions(sourceName),
-            pluginManifest.userConfig,
-          )
-        }
-
-        // Replace ${CLAUDE_SKILL_DIR} with this specific skill's directory.
-        // Distinct from ${CLAUDE_PLUGIN_ROOT}: a plugin can contain multiple
-        // skills, so CLAUDE_PLUGIN_ROOT points to the plugin root while
-        // CLAUDE_SKILL_DIR points to the individual skill's subdirectory.
-        if (config.isSkillMode) {
-          const rawSkillDir = dirname(file.filePath)
-          const skillDir =
-            process.platform === 'win32'
-              ? rawSkillDir.replace(/\\/g, '/')
-              : rawSkillDir
-          finalContent = finalContent.replace(
-            /\$\{CLAUDE_SKILL_DIR\}/g,
-            skillDir,
-          )
-        }
-
-        // Replace ${CLAUDE_SESSION_ID} with the current session ID
-        finalContent = finalContent.replace(
-          /\$\{CLAUDE_SESSION_ID\}/g,
+        const schema = pluginManifest.userConfig
+        const options = schema ? loadPluginOptions(sourceName) : undefined
+        const expanded = expandPromptVariables(
+          prompt,
           getSessionId(),
+          config.isSkillMode ? dirname(file.filePath) : undefined,
+          text => {
+            const value = substitutePluginVariables(text, {
+              path: pluginPath,
+              source: sourceName,
+            })
+            // Keep sensitive user options redacted in template text.
+            return schema && options
+              ? substituteUserConfigInContent(value, options, schema)
+              : value
+          },
         )
 
-        finalContent = await executeShellCommandsInPrompt(
-          finalContent,
+        const finalContent = await executeShellCommandsInPrompt(
+          expanded.text,
           {
             ...context,
             getAppState() {
@@ -395,6 +374,7 @@ function createPluginCommand(
           },
           `/${commandName}`,
           shell,
+          expanded.ranges,
         )
 
         return [{ type: 'text', text: finalContent }]

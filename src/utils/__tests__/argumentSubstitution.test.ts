@@ -6,6 +6,11 @@ import {
   substituteArguments,
   substitutePromptArguments,
 } from '../argumentSubstitution'
+import {
+  expandPromptVariables,
+  renderShellEdits,
+  wrapPastedContent,
+} from '../pasteRanges'
 
 // ─── parseArguments ─────────────────────────────────────────────────────
 
@@ -185,5 +190,59 @@ describe('paste ranges in generated prompts', () => {
     const prompt = substitutePromptArguments('same', 'first same', [], [paste])
     expect(prompt.text).toBe('same\n\nARGUMENTS: first same')
     expect(prompt.ranges).toEqual([{ ...paste, start: 23, end: 27 }])
+  })
+})
+
+describe('paste ranges after argument and template expansion', () => {
+  test('keeps later tokens after quoted escapes without guessing by value', () => {
+    const args = String.raw`foo "hello \"world\"" baz baz`
+    const prompt = substitutePromptArguments('$2 / $3', args, [], [
+      { start: args.length - 3, end: args.length, id: 'abcd' },
+    ])
+    expect(prompt.text).toBe('baz / baz')
+    expect(prompt.ranges).toEqual([{ start: 6, end: 9, id: 'abcd' }])
+  })
+
+  test('preserves the next named argument after an escaped space', () => {
+    const args = String.raw`one\ two three`
+    const prompt = substitutePromptArguments('$last', args, ['first', 'last'], [
+      { start: args.length - 5, end: args.length, id: 'abcd' },
+    ])
+    expect(prompt.text).toBe('three')
+    expect(prompt.ranges).toEqual([{ start: 0, end: 5, id: 'abcd' }])
+  })
+
+  test('shifts repeated pastes around plugin, directory and session values', () => {
+    const prompt = substitutePromptArguments(
+      '${CLAUDE_PLUGIN_ROOT} $0 ${CLAUDE_SKILL_DIR} ${CLAUDE_SESSION_ID} $0',
+      'baz',
+      [],
+      [{ start: 0, end: 3, id: 'abcd' }],
+    )
+    const expanded = expandPromptVariables(prompt, 's', '/dir', text =>
+      text.replace('${CLAUDE_PLUGIN_ROOT}', '/plugin'),
+    )
+    expect(expanded.text).toBe('/plugin baz /dir s baz')
+    expect(expanded.ranges).toEqual([
+      { start: 8, end: 11, id: 'abcd' },
+      { start: 19, end: 22, id: 'abcd' },
+    ])
+  })
+
+  test('keeps template syntax inside a paste literal', () => {
+    const text = '${CLAUDE_SESSION_ID}'
+    const ranges = [{ start: 0, end: text.length, id: 'abcd' }]
+    expect(expandPromptVariables({ text, ranges }, 's')).toEqual({ text, ranges })
+  })
+
+  test('does not tag output or reuse offsets inside replaced commands', () => {
+    const ranges = [
+      { start: 0, end: 3, id: 'aaaa' },
+      { start: 4, end: 7, id: 'bbbb' },
+    ]
+    const text = renderShellEdits('baz baz', ranges, [
+      { start: 0, end: 3, output: 'baz $&' },
+    ])
+    expect(text).toBe('baz $& ' + wrapPastedContent('baz', undefined, 'bbbb'))
   })
 })

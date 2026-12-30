@@ -109,22 +109,31 @@ export function substituteArguments(
   ).text
 }
 
-// The shell parser returns values without offsets. Walk the source in order,
-// accepting only literal tokens or simple quoted tokens. Stop at an escape
-// or other transformation rather than attributing a later equal token.
-function argumentOffsets(args: string, values: string[]): number[] {
-  const offsets: number[] = []
+// Walk raw tokens by position. Quotes and escapes change the decoded
+// length, so a transformed token cannot determine the next token's offset.
+function argumentOffsets(args: string, values: string[]): (number | undefined)[] {
+  const offsets: (number | undefined)[] = []
   let cursor = 0
   for (const value of values) {
     while (/\s/.test(args[cursor] ?? '')) cursor++
-    const first = args[cursor]
-    const quote = first === '"' || first === "'" ? first : ''
-    const token = quote + value + quote
-    if (!args.startsWith(token, cursor)) break
-    const end = cursor + token.length
-    if (end < args.length && !/\s/.test(args[end]!)) break
-    offsets.push(cursor + quote.length)
-    cursor = end
+    const start = cursor
+    let quote = ''
+    while (cursor < args.length) {
+      const char = args[cursor]!
+      if (!quote && /\s/.test(char)) break
+      if (!quote && /[|&;()<>]/.test(char)) return offsets
+      if (char === '\\' && quote !== "'") {
+        cursor += 2
+        continue
+      }
+      if (char === quote) quote = ''
+      else if (!quote && (char === '"' || char === "'")) quote = char
+      cursor++
+    }
+    const raw = args.slice(start, cursor)
+    if (raw === value) offsets.push(start)
+    else if (raw === `"${value}"` || raw === `'${value}'`) offsets.push(start + 1)
+    else offsets.push(undefined)
   }
   return offsets
 }

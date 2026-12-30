@@ -55,7 +55,7 @@ import {
   parseSlashCommandToolsFromFrontmatter,
 } from '../utils/markdownConfigLoader.js'
 import { parseUserSpecifiedModel } from '../utils/model/model.js'
-import { renderPastes } from '../utils/pasteRanges.js'
+import { expandPromptVariables, renderPastes } from '../utils/pasteRanges.js'
 import { executeShellCommandsInPrompt } from '../utils/promptShellExecution.js'
 import type { SettingSource } from '../utils/settings/constants.js'
 import { isSettingSourceEnabled } from '../utils/settings/constants.js'
@@ -353,56 +353,37 @@ export function createSkillCommand({
         argumentNames,
         ranges,
       )
-      let finalContent = prompt.text
-
-      // Replace ${CLAUDE_SKILL_DIR} with the skill's own directory so bash
-      // injection (!`...`) can reference bundled scripts. Normalize backslashes
-      // to forward slashes on Windows so shell commands don't treat them as escapes.
-      if (baseDir) {
-        const skillDir =
-          process.platform === 'win32' ? baseDir.replace(/\\/g, '/') : baseDir
-        finalContent = finalContent.replace(/\$\{CLAUDE_SKILL_DIR\}/g, skillDir)
-      }
-
-      // Replace ${CLAUDE_SESSION_ID} with the current session ID
-      finalContent = finalContent.replace(
-        /\$\{CLAUDE_SESSION_ID\}/g,
-        getSessionId(),
-      )
+      const expanded = expandPromptVariables(prompt, getSessionId(), baseDir)
 
       // Security: MCP skills are remote and untrusted — never execute inline
       // shell commands (!`…` / ```! … ```) from their markdown body.
       // ${CLAUDE_SKILL_DIR} is meaningless for MCP skills anyway.
-      if (loadedFrom !== 'mcp') {
-        finalContent = await executeShellCommandsInPrompt(
-          finalContent,
-          {
-            ...toolUseContext,
-            getAppState() {
-              const appState = toolUseContext.getAppState()
-              return {
-                ...appState,
-                toolPermissionContext: {
-                  ...appState.toolPermissionContext,
-                  alwaysAllowRules: {
-                    ...appState.toolPermissionContext.alwaysAllowRules,
-                    command: allowedTools,
-                  },
-                },
-              }
-            },
-          },
-          `/${skillName}`,
-          shell,
-        )
+      if (loadedFrom === 'mcp') {
+        const text = renderPastes(expanded.text, expanded.ranges)
+        return [{ type: 'text', text }]
       }
-
-      // Shell commands need raw arguments. Never apply stale offsets after
-      // shell or environment expansion changes the generated text.
-      const text =
-        finalContent === prompt.text
-          ? renderPastes(finalContent, prompt.ranges)
-          : finalContent
+      const text = await executeShellCommandsInPrompt(
+        expanded.text,
+        {
+          ...toolUseContext,
+          getAppState() {
+            const appState = toolUseContext.getAppState()
+            return {
+              ...appState,
+              toolPermissionContext: {
+                ...appState.toolPermissionContext,
+                alwaysAllowRules: {
+                  ...appState.toolPermissionContext.alwaysAllowRules,
+                  command: allowedTools,
+                },
+              },
+            }
+          },
+        },
+        `/${skillName}`,
+        shell,
+        expanded.ranges,
+      )
       return [{ type: 'text', text }]
     },
   } satisfies Command
