@@ -71,37 +71,6 @@ export function renderQuestion(question: string, paste?: PromptPaste): string {
   return renderPastes(question, argumentPastes(question, paste))
 }
 
-// Command builders parse raw arguments and may return only individual values.
-// Match the full argument list first to distinguish repeated typed/pasted text.
-// Never guess offsets for transformed values or rescan inserted markup.
-export function renderPromptPastes(
-  text: string,
-  args: string,
-  ranges: PasteRanges,
-): string {
-  if (!args || !ranges.length) return text
-  const offset = text.indexOf(args)
-  if (offset >= 0) {
-    // Repeated argument strings may also be part of the template.
-    if (offset !== text.lastIndexOf(args)) return text
-    return (
-      text.slice(0, offset) +
-      renderPastes(args, ranges) +
-      text.slice(offset + args.length)
-    )
-  }
-
-  const matches: PasteRanges = []
-  for (const range of ranges) {
-    const value = args.slice(range.start, range.end)
-    if (!value || args.indexOf(value) !== args.lastIndexOf(value)) continue
-    const start = text.indexOf(value)
-    if (start < 0 || start !== text.lastIndexOf(value)) continue
-    matches.push({ ...range, start, end: start + value.length })
-  }
-  return renderPastes(text, matches.sort((a, b) => a.start - b.start))
-}
-
 // Work on an API copy. Consume the metadata before adjacent messages merge.
 export function renderUserPastes(user: UserMessage): UserMessage {
   if (!user.pasteRanges?.length) return user

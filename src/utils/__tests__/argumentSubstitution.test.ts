@@ -4,6 +4,7 @@ import {
   parseArgumentNames,
   generateProgressiveArgumentHint,
   substituteArguments,
+  substitutePromptArguments,
 } from '../argumentSubstitution'
 
 // ─── parseArguments ─────────────────────────────────────────────────────
@@ -137,5 +138,52 @@ describe('substituteArguments', () => {
 
   test('does not append for empty args string', () => {
     expect(substituteArguments('run this', '')).toBe('run this')
+  })
+})
+
+describe('paste ranges in generated prompts', () => {
+  const paste = { start: 6, end: 10, id: 'abcd', path: '/notes' }
+
+  test('ignores a discarded argument also present in the template', () => {
+    expect(
+      substitutePromptArguments('Use the same format for $0.', 'first same', [], [
+        paste,
+      ]),
+    ).toEqual({ text: 'Use the same format for first.', ranges: [] })
+  })
+
+  test('tracks repeated substitutions without tagging equal typed text', () => {
+    const prompt = substitutePromptArguments(
+      'same $1 $0 $second $ARGUMENTS[1]',
+      'same same',
+      ['first', 'second'],
+      [{ ...paste, start: 5, end: 9 }],
+    )
+    expect(prompt.text).toBe('same same same same same')
+    expect(prompt.ranges).toEqual([
+      { ...paste, start: 5, end: 9 },
+      { ...paste, start: 15, end: 19 },
+      { ...paste, start: 20, end: 24 },
+    ])
+  })
+
+  test('maps partial pastes inside quoted arguments', () => {
+    const prompt = substitutePromptArguments('$1', 'a "ab same"', [], [paste])
+    expect(prompt.text).toBe('ab same')
+    expect(prompt.ranges).toEqual([{ ...paste, start: 3, end: 7 }])
+  })
+
+  test('keeps pasted replacement syntax literal', () => {
+    const args = '$1 $&'
+    const range = { ...paste, start: 0, end: args.length }
+    const prompt = substitutePromptArguments('> $ARGUMENTS', args, [], [range])
+    expect(prompt.text).toBe('> $1 $&')
+    expect(prompt.ranges).toEqual([{ ...paste, start: 2, end: 7 }])
+  })
+
+  test('tracks implicitly appended arguments', () => {
+    const prompt = substitutePromptArguments('same', 'first same', [], [paste])
+    expect(prompt.text).toBe('same\n\nARGUMENTS: first same')
+    expect(prompt.ranges).toEqual([{ ...paste, start: 23, end: 27 }])
   })
 })

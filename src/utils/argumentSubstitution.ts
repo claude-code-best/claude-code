@@ -10,6 +10,8 @@
  * Arguments are parsed using shell-quote for proper shell argument handling.
  */
 
+import escapeRegExp from 'lodash-es/escapeRegExp.js'
+import { type PasteRanges, slicePastes } from './pasteRanges.js'
 import { tryParseShellCommand } from './bash/shellQuote.js'
 
 /**
@@ -97,49 +99,86 @@ export function substituteArguments(
   appendIfNoPlaceholder = true,
   argumentNames: string[] = [],
 ): string {
-  // undefined/null means no args provided - return content unchanged
-  // empty string is a valid input that should replace placeholders with empty
-  if (args === undefined || args === null) {
-    return content
+  if (args === undefined || args === null) return content
+  return substitutePromptArguments(
+    content,
+    args,
+    argumentNames,
+    [],
+    appendIfNoPlaceholder,
+  ).text
+}
+
+// The shell parser returns values without offsets. Walk the source in order,
+// accepting only literal tokens or simple quoted tokens. Stop at an escape
+// or other transformation rather than attributing a later equal token.
+function argumentOffsets(args: string, values: string[]): number[] {
+  const offsets: number[] = []
+  let cursor = 0
+  for (const value of values) {
+    while (/\s/.test(args[cursor] ?? '')) cursor++
+    const first = args[cursor]
+    const quote = first === '"' || first === "'" ? first : ''
+    const token = quote + value + quote
+    if (!args.startsWith(token, cursor)) break
+    const end = cursor + token.length
+    if (end < args.length && !/\s/.test(args[end]!)) break
+    offsets.push(cursor + quote.length)
+    cursor = end
+  }
+  return offsets
+}
+
+// Substitute only placeholders in the original template. Inserted argument
+// text is never interpreted as a second placeholder or a replacement pattern.
+export function substitutePromptArguments(
+  template: string,
+  args: string,
+  names: string[] = [],
+  pastes: PasteRanges = [],
+  append = true,
+): { text: string; ranges: PasteRanges } {
+  const values = parseArguments(args)
+  const offsets = pastes.length ? argumentOffsets(args, values) : []
+  const named = names.filter(Boolean).map(escapeRegExp).join('|')
+  const pattern = new RegExp(
+    '\\$ARGUMENTS\\[(\\d+)\\]|\\$(\\d+)(?!\\w)' +
+      (named ? '|\\$(' + named + ')(?![\\[\\w])' : '') +
+      '|\\$ARGUMENTS',
+    'g',
+  )
+  const ranges: PasteRanges = []
+  let text = ''
+  let cursor = 0
+  function insert(value: string, offset: number | undefined) {
+    if (offset !== undefined && pastes.length) {
+      for (const range of slicePastes(pastes, offset, value.length)) {
+        ranges.push({
+          ...range,
+          start: text.length + range.start,
+          end: text.length + range.end,
+        })
+      }
+    }
+    text += value
   }
 
-  const parsedArgs = parseArguments(args)
-  const originalContent = content
-
-  // Replace named arguments (e.g., $foo, $bar) with their values
-  // Named arguments map to positions: argumentNames[0] -> parsedArgs[0], etc.
-  for (let i = 0; i < argumentNames.length; i++) {
-    const name = argumentNames[i]
-    if (!name) continue
-
-    // Match $name but not $name[...] or $nameXxx (word chars)
-    // Also ensure we match word boundaries to avoid partial matches
-    content = content.replace(
-      new RegExp(`\\$${name}(?![\\[\\w])`, 'g'),
-      parsedArgs[i] ?? '',
-    )
+  for (const match of template.matchAll(pattern)) {
+    text += template.slice(cursor, match.index)
+    cursor = match.index + match[0].length
+    if (match[0] === '$ARGUMENTS' && !match[3]) {
+      insert(args, 0)
+    } else {
+      const index = match[3]
+        ? names.indexOf(match[3])
+        : Number(match[1] ?? match[2])
+      insert(values[index] ?? '', offsets[index])
+    }
   }
-
-  // Replace indexed arguments ($ARGUMENTS[0], $ARGUMENTS[1], etc.)
-  content = content.replace(/\$ARGUMENTS\[(\d+)\]/g, (_, indexStr: string) => {
-    const index = parseInt(indexStr, 10)
-    return parsedArgs[index] ?? ''
-  })
-
-  // Replace shorthand indexed arguments ($0, $1, etc.)
-  content = content.replace(/\$(\d+)(?!\w)/g, (_, indexStr: string) => {
-    const index = parseInt(indexStr, 10)
-    return parsedArgs[index] ?? ''
-  })
-
-  // Replace $ARGUMENTS with the full arguments string
-  content = content.replaceAll('$ARGUMENTS', args)
-
-  // If no placeholders were found and appendIfNoPlaceholder is true, append
-  // But only if args is non-empty (empty string means command invoked with no args)
-  if (content === originalContent && appendIfNoPlaceholder && args) {
-    content = content + `\n\nARGUMENTS: ${args}`
+  text += template.slice(cursor)
+  if (!cursor && append && args) {
+    text += '\n\nARGUMENTS: '
+    insert(args, 0)
   }
-
-  return content
+  return { text, ranges }
 }

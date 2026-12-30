@@ -1,5 +1,6 @@
 import type { ContentBlockParam } from '@anthropic-ai/sdk/resources/messages.js'
 import type { Command } from '../commands.js'
+import { renderPastes } from '../utils/pasteRanges.js'
 import { isUltrareviewEnabled } from './review/ultrareviewEnabled.js'
 
 // Legal wants the explicit surface name plus a docs link visible before the
@@ -37,8 +38,13 @@ const review: Command = {
   progressMessage: 'reviewing pull request',
   contentLength: 0,
   source: 'builtin',
-  async getPromptForCommand(args): Promise<ContentBlockParam[]> {
-    return [{ type: 'text', text: LOCAL_REVIEW_PROMPT(args) }]
+  async getPromptForCommand(
+    args,
+    _context,
+    ranges,
+  ): Promise<ContentBlockParam[]> {
+    const text = LOCAL_REVIEW_PROMPT(renderPastes(args, ranges))
+    return [{ type: 'text', text }]
   },
 }
 

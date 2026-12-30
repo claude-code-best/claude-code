@@ -11,7 +11,6 @@ import {
 } from '../history'
 import {
   argumentPastes,
-  renderPromptPastes,
   renderQuestion,
   renderUserPastes,
 } from '../utils/pasteRanges'
@@ -381,16 +380,4 @@ describe('restored paste references during truncation', () => {
       input.replace('[Pasted text #2]', 'hello'),
     )
   })
-})
-
-test('tags the returned argument without changing the command template', () => {
-  const ranges = [{ start: 5, end: 9, id: 'abcd' }]
-  const tagged = wrapPastedContent('same', undefined, 'abcd')
-  expect(renderPromptPastes('Ask: same same', 'same same', ranges)).toBe(
-    'Ask: same ' + tagged,
-  )
-  expect(renderPromptPastes('Ask: same', 'next same', ranges)).toBe(
-    'Ask: ' + tagged,
-  )
-  expect(renderPromptPastes('Unrelated', 'next same', ranges)).toBe('Unrelated')
 })

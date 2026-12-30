@@ -38,7 +38,7 @@ import {
   getLastAssistantMessage,
 } from './messages.js'
 import { createDenialTrackingState } from './permissions/denialTracking.js'
-import { type PasteRanges, renderPromptPastes } from './pasteRanges.js'
+import type { PasteRanges } from './pasteRanges.js'
 import { parseToolListFromCLI } from './permissions/permissionSetup.js'
 import { recordSidechainTranscript } from './sessionStorage.js'
 import type { SystemPrompt } from './systemPromptType.js'
@@ -191,11 +191,9 @@ export async function prepareForkedCommandContext(
   ranges: PasteRanges = [],
 ): Promise<PreparedForkedContext> {
   // Get skill content with $ARGUMENTS replaced
-  const skillPrompt = await command.getPromptForCommand(args, context)
+  const skillPrompt = await command.getPromptForCommand(args, context, ranges)
   const skillContent = skillPrompt
-    .map(block =>
-      block.type === 'text' ? renderPromptPastes(block.text, args, ranges) : '',
-    )
+    .map(block => (block.type === 'text' ? block.text : ''))
     .join('\n')
 
   // Parse and prepare allowed tools

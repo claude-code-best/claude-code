@@ -65,7 +65,7 @@ import {
   prepareUserContent,
 } from '../messages.js';
 import type { ModelAlias } from '../model/aliases.js';
-import { argumentPastes, type PasteRanges, renderPromptPastes } from '../pasteRanges.js';
+import { argumentPastes, type PasteRanges } from '../pasteRanges.js';
 import { parseToolListFromCLI } from '../permissions/permissionSetup.js';
 import { hasPermissionsToUseTool } from '../permissions/permissions.js';
 import { isOfficialMarketplaceName, parsePluginIdentifier } from '../plugins/pluginIdentifier.js';
@@ -1142,13 +1142,7 @@ async function getMessagesForPromptSlashCommand(
     };
   }
 
-  // Skills and MCP prompts parse args before constructing the model prompt.
-  const result = await command.getPromptForCommand(args, context);
-  const modelBlocks = ranges.length
-    ? result.map(block =>
-        block.type === 'text' ? { ...block, text: renderPromptPastes(block.text, args, ranges) } : block,
-      )
-    : result;
+  const result = await command.getPromptForCommand(args, context, ranges);
 
   // Register skill hooks if defined. Under ["hooks"]-only (skills not locked),
   // user skills still load and reach this point — block hook REGISTRATION here
@@ -1169,7 +1163,7 @@ async function getMessagesForPromptSlashCommand(
   // Skills are tagged with their agentId so only skills belonging to the current
   // agent are restored during compaction (preventing cross-agent leaks).
   const skillPath = command.source ? `${command.source}:${command.name}` : command.name;
-  const skillContent = modelBlocks
+  const skillContent = result
     .filter((b): b is TextBlockParam => b.type === 'text')
     .map(b => b.text)
     .join('\n\n');
@@ -1180,8 +1174,8 @@ async function getMessagesForPromptSlashCommand(
   // Create content for the main message, including any pasted images
   const mainMessageContent: ContentBlockParam[] =
     imageContentBlocks.length > 0 || precedingInputBlocks.length > 0
-      ? [...imageContentBlocks, ...precedingInputBlocks, ...modelBlocks]
-      : modelBlocks;
+      ? [...imageContentBlocks, ...precedingInputBlocks, ...result]
+      : result;
 
   // Extract attachments from command arguments (@-mentions, MCP resources,
   // agent mentions in SKILL.md). skipSkillDiscovery prevents the SKILL.md

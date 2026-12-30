@@ -21,7 +21,7 @@ import { roughTokenCountEstimation } from '../services/tokenEstimation.js'
 import type { Command, PromptCommand } from '../types/command.js'
 import {
   parseArgumentNames,
-  substituteArguments,
+  substitutePromptArguments,
 } from '../utils/argumentSubstitution.js'
 import { logForDebugging } from '../utils/debug.js'
 import {
@@ -55,6 +55,7 @@ import {
   parseSlashCommandToolsFromFrontmatter,
 } from '../utils/markdownConfigLoader.js'
 import { parseUserSpecifiedModel } from '../utils/model/model.js'
+import { renderPastes } from '../utils/pasteRanges.js'
 import { executeShellCommandsInPrompt } from '../utils/promptShellExecution.js'
 import type { SettingSource } from '../utils/settings/constants.js'
 import { isSettingSourceEnabled } from '../utils/settings/constants.js'
@@ -341,17 +342,18 @@ export function createSkillCommand({
     loadedFrom,
     hooks,
     skillRoot: baseDir,
-    async getPromptForCommand(args, toolUseContext) {
-      let finalContent = baseDir
+    async getPromptForCommand(args, toolUseContext, ranges) {
+      const template = baseDir
         ? `Base directory for this skill: ${baseDir}\n\n${markdownContent}`
         : markdownContent
 
-      finalContent = substituteArguments(
-        finalContent,
+      const prompt = substitutePromptArguments(
+        template,
         args,
-        true,
         argumentNames,
+        ranges,
       )
+      let finalContent = prompt.text
 
       // Replace ${CLAUDE_SKILL_DIR} with the skill's own directory so bash
       // injection (!`...`) can reference bundled scripts. Normalize backslashes
@@ -395,7 +397,13 @@ export function createSkillCommand({
         )
       }
 
-      return [{ type: 'text', text: finalContent }]
+      // Shell commands need raw arguments. Never apply stale offsets after
+      // shell or environment expansion changes the generated text.
+      const text =
+        finalContent === prompt.text
+          ? renderPastes(finalContent, prompt.ranges)
+          : finalContent
+      return [{ type: 'text', text }]
     },
   } satisfies Command
 }
