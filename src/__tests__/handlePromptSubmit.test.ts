@@ -57,6 +57,59 @@ describe('handlePromptSubmit', () => {
     }
   })
 
+  test('dispatches a pasted slash command with plain arguments', async () => {
+    let args: string | undefined
+    await handlePromptSubmit({
+      ...createBaseParams(),
+      input: '[Pasted text #1]',
+      mode: 'prompt',
+      pastedContents: {
+        1: { type: 'text', id: 1, content: '/rename new name' },
+      },
+      getToolUseContext: () => ({} as any),
+      commands: [
+        {
+          name: 'rename',
+          type: 'local-jsx',
+          description: 'Rename',
+          immediate: true,
+          load: async () => ({
+            call: async (_done, _context, value) => {
+              args = value
+              return null
+            },
+          }),
+        },
+      ],
+    })
+    expect(args).toBe('new name')
+    expect(getCommandQueue()).toHaveLength(0)
+  })
+
+  for (const mode of ['bash', 'prompt'] as const) {
+    test(`queues raw ${mode} text and tracks only prompt pastes`, async () => {
+      await handlePromptSubmit({
+        ...createBaseParams(),
+        mode,
+        input: '  [Pasted text #1] ',
+        pastedContents: {
+          1: { type: 'text', id: 1, content: 'echo a\necho b' },
+        },
+        abortController: createAbortController(),
+        streamMode: 'normal' as any,
+        hasInterruptibleToolInProgress: false,
+        isExternalLoading: false,
+      })
+      const cmd = getCommandQueue()[0]!
+      expect(cmd.value).toBe('echo a\necho b')
+      if (mode === 'bash') {
+        expect(cmd.pasteRanges).toBeUndefined()
+      } else {
+        expect(cmd.pasteRanges).toMatchObject([{ start: 0, end: 13 }])
+      }
+    })
+  }
+
   test('aborts the current turn when only cancel-interrupt tools are running', async () => {
     const params = createBaseParams()
     const abortController = createAbortController()

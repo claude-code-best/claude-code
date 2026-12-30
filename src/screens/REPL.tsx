@@ -152,7 +152,7 @@ import { useCostSummary } from '../costHook.js';
 import { useFpsMetrics } from '../context/fpsMetrics.js';
 import { useAfterFirstRender } from '../hooks/useAfterFirstRender.js';
 import { useDeferredHookMessages } from '../hooks/useDeferredHookMessages.js';
-import { addToHistory, removeLastFromHistory, expandPastedTextRefs, parseReferences } from '../history.js';
+import { addToHistory, removeLastFromHistory, expandWithPasteRanges, parseReferences } from '../history.js';
 import { prependModeCharacterToInput } from '../components/PromptInput/inputModes.js';
 import { prependToShellHistoryCache } from '../utils/suggestions/shellHistoryCompletion.js';
 import { useApiKeyVerification } from '../hooks/useApiKeyVerification.js';
@@ -4011,11 +4011,12 @@ export function REPL({
       // Handle immediate commands - these bypass the queue and execute right away
       // even while Claude is processing. Commands opt-in via `immediate: true`.
       // Commands triggered via keybindings are always treated as immediate.
-      if (!speculationAccept && input.trim().startsWith('/')) {
+      if (!speculationAccept && inputMode !== 'bash' && input.trim().startsWith('/')) {
         // Expand [Pasted text #N] refs so immediate commands (e.g. /btw) receive
         // the pasted content, not the placeholder. The non-immediate path gets
         // this expansion later in handlePromptSubmit.
-        const trimmedInput = expandPastedTextRefs(input, pastedContents).trim();
+        const { text, ranges } = expandWithPasteRanges(input, pastedContents);
+        const trimmedInput = text.trim();
         const spaceIndex = trimmedInput.indexOf(' ');
         const commandName = spaceIndex === -1 ? trimmedInput.slice(1) : trimmedInput.slice(1, spaceIndex);
         const commandArgs = spaceIndex === -1 ? '' : trimmedInput.slice(spaceIndex + 1).trim();
@@ -4132,7 +4133,11 @@ export function REPL({
             const context = getToolUseContext(messagesRef.current, [], createAbortController(), mainLoopModel);
 
             const mod = await matchingCommand.load();
-            const jsx = await mod.call(onDone, context, commandArgs);
+            const jsx = await mod.call(
+              onDone,
+              ranges.length ? { ...context, promptPaste: { input: text, ranges } } : context,
+              commandArgs,
+            );
 
             // Skip if onDone already fired — prevents stuck isLocalJSXCommand
             // (see processSlashCommand.tsx local-jsx case for full mechanism).

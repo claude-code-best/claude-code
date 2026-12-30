@@ -20,6 +20,7 @@ import { getLastCacheSafeParams } from '../../utils/cacheSafeParamsSlot.js';
 import type { CacheSafeParams } from '../../utils/forkedAgent.js';
 import { getMessagesAfterCompactBoundary } from '../../utils/messages.js';
 import type { ProcessUserInputContext } from '../../utils/processUserInput/processUserInput.js';
+import { renderQuestion } from '../../utils/pasteRanges.js';
 import { runSideQuestion } from '../../utils/sideQuestion.js';
 import { asSystemPrompt } from '../../utils/systemPromptType.js';
 
@@ -65,7 +66,10 @@ function BtwSideQuestion({ question, context, onDone }: BtwComponentProps): Reac
     async function fetchResponse(): Promise<void> {
       try {
         const cacheSafeParams = await buildCacheSafeParams(context);
-        const result = await runSideQuestion({ question, cacheSafeParams });
+        const result = await runSideQuestion({
+          question: renderQuestion(question, context.promptPaste),
+          cacheSafeParams,
+        });
 
         if (!abortController.signal.aborted) {
           if (result.response) {

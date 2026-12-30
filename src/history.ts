@@ -13,6 +13,7 @@ import {
   retrievePastedText,
   storePastedText,
 } from './utils/pasteStore.js'
+import { pasteId, type PasteRanges, renderPastes } from './utils/pasteRanges.js'
 import { sleep } from './utils/sleep.js'
 import { jsonParse, jsonStringify } from './utils/slowOperations.js'
 
@@ -74,50 +75,42 @@ export function parseReferences(
     .filter(match => match.id > 0)
 }
 
-/**
- * Wrap pasted text in the tags official Claude Code uses to mark it as
- * material the user pasted from somewhere else. The same random 4-hex id
- * goes on both tags so text inside cannot close the block early.
- */
-export function wrapPastedContent(text: string, path?: string): string {
-  const id = Math.floor(Math.random() * 0x10000)
-    .toString(16)
-    .padStart(4, '0')
-  const pathAttr = path ? ` path="${path}"` : ''
-  return `<pasted_content id="${id}">
-${text}
-</pasted_content id="${id}"${pathAttr}>`
+export { wrapPastedContent } from './utils/pasteRanges.js'
+
+/** Expand once and record only real pastes, never auto-truncated input. */
+export function expandWithPasteRanges(
+  input: string,
+  pastedContents: Record<number, PastedContent>,
+): { text: string; ranges: PasteRanges } {
+  const ranges: PasteRanges = []
+  let text = ''
+  let cursor = 0
+  for (const ref of parseReferences(input)) {
+    const content = pastedContents[ref.id]
+    if (content?.type !== 'text' || ref.match.startsWith('[Image #')) continue
+    text += input.slice(cursor, ref.index)
+    const start = text.length
+    text += content.content
+    if (ref.match.startsWith('[Pasted text #') && text.length > start) {
+      ranges.push({
+        start,
+        end: text.length,
+        id: pasteId(content.content),
+        path: content.sourcePath,
+      })
+    }
+    cursor = ref.index + ref.match.length
+  }
+  return { text: text + input.slice(cursor), ranges }
 }
 
-/**
- * Replace [Pasted text #N] placeholders in input with their actual content.
- * Image refs are left alone — they become content blocks, not inlined text.
- * With wrapForModel, each text paste is wrapped in <pasted_content> tags so
- * the model can tell pasted material from the user's own words.
- */
 export function expandPastedTextRefs(
   input: string,
   pastedContents: Record<number, PastedContent>,
   wrapForModel = false,
 ): string {
-  const refs = parseReferences(input)
-  let expanded = input
-  // Splice at the original match offsets so placeholder-like strings inside
-  // pasted content are never confused for real refs. Reverse order keeps
-  // earlier offsets valid after later replacements.
-  for (let i = refs.length - 1; i >= 0; i--) {
-    const ref = refs[i]!
-    const content = pastedContents[ref.id]
-    if (content?.type !== 'text') continue
-    const body = wrapForModel
-      ? wrapPastedContent(content.content, content.sourcePath)
-      : content.content
-    expanded =
-      expanded.slice(0, ref.index) +
-      body +
-      expanded.slice(ref.index + ref.match.length)
-  }
-  return expanded
+  const { text, ranges } = expandWithPasteRanges(input, pastedContents)
+  return wrapForModel ? renderPastes(text, ranges) : text
 }
 
 function deserializeLogEntry(line: string): LogEntry {

@@ -5,8 +5,10 @@ import {
   formatImageRef,
   parseReferences,
   expandPastedTextRefs,
+  expandWithPasteRanges,
   wrapPastedContent,
 } from '../history'
+import { renderQuestion, renderUserPastes } from '../utils/pasteRanges'
 
 describe('getPastedTextRefNumLines', () => {
   test('returns 0 for single line (no newline)', () => {
@@ -256,5 +258,61 @@ describe('expandPastedTextRefs with wrapForModel', () => {
     expect(out).toMatch(
       /^<pasted_content id="[0-9a-f]{4}">\nfrom a file\n<\/pasted_content id="[0-9a-f]{4}" path="\/tmp\/notes\.txt">$/,
     )
+  })
+})
+
+describe('model-only paste boundaries', () => {
+  const pasted = { 1: { id: 1, type: 'text' as const, content: 'same' } }
+
+  test('keeps auto-truncated text plain next to an actual paste', () => {
+    const input = '[...Truncated text #1] [Pasted text #1]'
+    expect(expandPastedTextRefs(input, pasted, true)).toMatch(
+      /^same <pasted_content id="/,
+    )
+  })
+
+  test('extends the id when every short closing tag occurs', () => {
+    const body = Array.from(
+      { length: 65536 },
+      (_, i) => `</pasted_content id="${i.toString(16).padStart(4, '0')}">`,
+    ).join('')
+    const wrapped = wrapPastedContent(body)
+    expect(wrapped).toBe(
+      `<pasted_content id="10000">\n${body}\n</pasted_content id="10000">`,
+    )
+  })
+
+  test('wraps only the pasted part of a side question', () => {
+    const { text, ranges } = expandWithPasteRanges(
+      ' /btw same [Pasted text #1]  ',
+      pasted,
+    )
+    expect(text).toBe(' /btw same same  ')
+    expect(renderQuestion('same same', { input: text, ranges })).toMatch(
+      /^same <pasted_content id="[0-9a-f]{4}">\nsame\n/,
+    )
+  })
+
+  test('preserves transcript and image blocks across API conversions', () => {
+    const { text, ranges } = expandWithPasteRanges('[Pasted text #1]', pasted)
+    const image = {
+      type: 'image' as const,
+      source: { type: 'url' as const, url: 'https://example.org/a.png' },
+    }
+    const user = {
+      type: 'user' as const,
+      uuid: '00000000-0000-0000-0000-000000000001' as const,
+      message: { content: [{ type: 'text' as const, text }, image] },
+      pasteRanges: ranges,
+    }
+    const api = renderUserPastes(user)
+    expect(api.message.content?.[0]).toEqual({
+      type: 'text',
+      text: wrapPastedContent(text, undefined, ranges[0]!.id),
+    })
+    expect(api.message.content?.[1]).toBe(image)
+    expect(renderUserPastes(user)).toEqual(api)
+    expect(renderUserPastes(api)).toBe(api)
+    expect(user.message.content[0]).toEqual({ type: 'text', text: 'same' })
   })
 })

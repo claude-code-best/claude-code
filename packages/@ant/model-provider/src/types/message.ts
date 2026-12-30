@@ -75,6 +75,8 @@ export type UserMessage = Message & {
   type: 'user'
   message: NonNullable<Message['message']>
   imagePasteIds?: number[]
+  /** UTF-16 offsets in the original prompt. Keep IDs stable across API calls. */
+  pasteRanges?: { start: number; end: number; id: string; path?: string }[]
 }
 export type NormalizedUserMessage = UserMessage
 export type RequestStartEvent = { type: string; [key: string]: unknown }

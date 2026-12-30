@@ -78,6 +78,10 @@ type LocalCommand = {
 }
 
 export type LocalJSXCommandContext = ToolUseContext & {
+  promptPaste?: {
+    input: string
+    ranges: import('../utils/pasteRanges.js').PasteRanges
+  }
   canUseTool?: CanUseToolFn
   setMessages: (updater: (prev: Message[]) => Message[]) => void
   options: {

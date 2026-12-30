@@ -590,18 +590,21 @@ async function processUserInputBase(
   }
 
   // Regular user prompt
-  return addImageMetadataMessage(
-    processTextPrompt(
-      normalizedInput,
-      imageContentBlocks,
-      imagePasteIds,
-      attachmentMessages,
-      uuid,
-      permissionMode,
-      isMeta,
-    ),
-    imageMetadataTexts,
+  const prompt = processTextPrompt(
+    normalizedInput,
+    imageContentBlocks,
+    imagePasteIds,
+    attachmentMessages,
+    uuid,
+    permissionMode,
+    isMeta,
   )
+  const user = prompt.messages[0]
+  const paste = context.promptPaste
+  if (paste && paste.input === normalizedInput && user?.type === 'user') {
+    user.pasteRanges = paste.ranges
+  }
+  return addImageMetadataMessage(prompt, imageMetadataTexts)
 }
 
 // Adds image metadata texts as isMeta message to result
