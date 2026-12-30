@@ -5,6 +5,8 @@
  */
 import type { ChatCompletionCreateParamsStreaming } from 'openai/resources/chat/completions/completions.mjs'
 import { isEnvTruthy, isEnvDefinedFalsy } from '../../../utils/envUtils.js'
+import { applyCompatRule } from '../../providerRegistry/providerCompatMatrix.js'
+import type { CompatRule } from '../../providerRegistry/types.js'
 
 /**
  * Detect whether thinking mode should be enabled for this model.
@@ -77,6 +79,8 @@ export function buildOpenAIRequestBody(params: {
   temperatureOverride?: number
   /** Session-scoped routing key for official OpenAI requests. */
   promptCacheKey?: string
+  /** Compat rule for the active endpoint; when omitted no field is stripped. */
+  compatRule?: CompatRule
 }): ChatCompletionCreateParamsStreaming & {
   thinking?: { type: string }
   enable_thinking?: boolean
@@ -93,8 +97,9 @@ export function buildOpenAIRequestBody(params: {
     maxTokens,
     temperatureOverride,
     promptCacheKey,
+    compatRule,
   } = params
-  return {
+  const body = {
     model,
     messages,
     max_tokens: maxTokens,
@@ -122,4 +127,10 @@ export function buildOpenAIRequestBody(params: {
         temperature: temperatureOverride,
       }),
   }
+  return compatRule
+    ? (applyCompatRule(
+        body as unknown as Record<string, unknown>,
+        compatRule,
+      ) as unknown as ReturnType<typeof buildOpenAIRequestBody>)
+    : body
 }
