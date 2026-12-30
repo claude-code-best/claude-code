@@ -1,7 +1,13 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'fs'
-import { join } from 'path'
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from 'fs'
+import { dirname, join } from 'path'
 import { randomBytes } from 'node:crypto'
-import { tmpdir } from 'node:os'
 import { logError } from '../../utils/log.js'
 import { getClaudeConfigHomeDir } from '../../utils/envUtils.js'
 import { ProvidersFileSchema, type ProviderConfig } from './types.js'
@@ -222,9 +228,15 @@ export function saveProviders(providers: ProviderConfig[]): ProviderConfig[] {
     }
   }
 
-  // C3: atomic write — tmp file + rename prevents lost-update on concurrent save
+  // C3: atomic write — tmp file + rename prevents lost-update on concurrent save.
+  // The temp file must live in the same directory as the target: os.tmpdir() may
+  // be on a different filesystem (e.g. tmpfs), which makes renameSync fail with
+  // EXDEV. Also create the config directory when it does not exist yet (fresh
+  // installs) so the first save succeeds instead of throwing ENOENT.
+  const configDir = dirname(filePath)
+  mkdirSync(configDir, { recursive: true })
   const tmpPath = join(
-    tmpdir(),
+    configDir,
     `.providers-${randomBytes(8).toString('hex')}.tmp`,
   )
   try {
@@ -232,7 +244,7 @@ export function saveProviders(providers: ProviderConfig[]): ProviderConfig[] {
     renameSync(tmpPath, filePath)
   } catch (err) {
     try {
-      renameSync(tmpPath, tmpPath + '.cleanup')
+      unlinkSync(tmpPath)
     } catch {
       /* ignore */
     }
