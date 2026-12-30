@@ -244,3 +244,24 @@ export function saveProviders(providers: ProviderConfig[]): ProviderConfig[] {
 
   return Array.from(merged.values())
 }
+
+/**
+ * Find a provider by its base URL. Used to resolve the compat rule for the
+ * active OpenAI-compatible endpoint (from OPENAI_BASE_URL).
+ *
+ * Comparison ignores a trailing slash and is case-insensitive on the host
+ * portion, since both forms point at the same endpoint.
+ */
+export function findProviderByBaseUrl(
+  baseUrl: string | undefined,
+  providers?: ProviderConfig[],
+): ProviderConfig | undefined {
+  if (!baseUrl) return undefined
+  const normalize = (url: string): string =>
+    url.trim().replace(/\/+$/, '').toLowerCase()
+  const target = normalize(baseUrl)
+  if (!target) return undefined
+  return (providers ?? loadProviders()).find(
+    p => normalize(p.baseUrl) === target,
+  )
+}

@@ -15,6 +15,7 @@ import type { AgentId } from '../../../types/ids.js'
 import type { Tools } from '../../../Tool.js'
 import { getSessionId } from '../../../bootstrap/state.js'
 import { getOpenAIClient } from './client.js'
+import { findProviderByBaseUrl } from '../../providerRegistry/loader.js'
 import {
   formatOpenAIPromptCacheKey,
   getOfficialOpenAIPromptCacheKey,
@@ -352,6 +353,12 @@ export async function* queryModelOpenAI(
     )
 
     const useChatGPTResponses = isChatGPTAuthEnabled()
+    // Resolve the compat profile for the active OpenAI-compatible endpoint so
+    // provider-specific restrictions (e.g. strict endpoints rejecting
+    // stream_options) are enforced on the outgoing request body.
+    const compatRule = findProviderByBaseUrl(
+      process.env.OPENAI_BASE_URL,
+    )?.compatRule
     // OpenAI's official OAuth and API-key routes share the same prompt-cache
     // contract. Scope the key to the real conversation so resumed turns stay
     // sticky while unrelated sessions do not share a routing bucket. Generic
@@ -401,6 +408,7 @@ export async function* queryModelOpenAI(
               maxTokens,
               temperatureOverride: options.temperatureOverride,
               promptCacheKey,
+              compatRule,
             }),
             { signal },
           ),

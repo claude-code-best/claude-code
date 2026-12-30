@@ -131,3 +131,38 @@ describe('loadProviders', () => {
     expect(deepseek?.compatRule).toBe('deepseek')
   })
 })
+describe('findProviderByBaseUrl', () => {
+  test('matches a default provider base URL', async () => {
+    const { findProviderByBaseUrl, DEFAULT_PROVIDERS } = await import(
+      '../loader.js'
+    )
+    const found = findProviderByBaseUrl(
+      'https://api.cerebras.ai/v1',
+      DEFAULT_PROVIDERS,
+    )
+    expect(found?.id).toBe('cerebras')
+    expect(found?.compatRule).toBe('cerebras')
+  })
+
+  test('ignores trailing slashes and case differences', async () => {
+    const { findProviderByBaseUrl, DEFAULT_PROVIDERS } = await import(
+      '../loader.js'
+    )
+    const found = findProviderByBaseUrl(
+      'HTTPS://API.DEEPSEEK.COM/v1///',
+      DEFAULT_PROVIDERS,
+    )
+    expect(found?.id).toBe('deepseek')
+  })
+
+  test('returns undefined for unknown or empty base URLs', async () => {
+    const { findProviderByBaseUrl, DEFAULT_PROVIDERS } = await import(
+      '../loader.js'
+    )
+    expect(
+      findProviderByBaseUrl('https://example.invalid/v1', DEFAULT_PROVIDERS),
+    ).toBeUndefined()
+    expect(findProviderByBaseUrl(undefined, DEFAULT_PROVIDERS)).toBeUndefined()
+    expect(findProviderByBaseUrl('', DEFAULT_PROVIDERS)).toBeUndefined()
+  })
+})
