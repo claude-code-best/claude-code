@@ -128,6 +128,16 @@ export function applyCompatRule(
     }
   }
 
+  // Strip top-level thinking-related parameters if endpoint doesn't support
+  // them. buildOpenAIRequestBody() sends all three formats simultaneously, so
+  // strict endpoints (Cerebras, Groq, strict-openai) would otherwise reject
+  // unknown top-level keys.
+  if (!profile.supportsThinkingField) {
+    delete result['thinking']
+    delete result['enable_thinking']
+    delete result['chat_template_kwargs']
+  }
+
   // Strip 'thinking' field from messages if endpoint doesn't support it
   if (!profile.supportsThinkingField && Array.isArray(result['messages'])) {
     result['messages'] = (result['messages'] as Record<string, unknown>[]).map(

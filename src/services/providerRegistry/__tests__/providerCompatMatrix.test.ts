@@ -178,6 +178,61 @@ describe('applyCompatRule - DeepSeek reasoning_content three modes', () => {
   })
 })
 
+describe('applyCompatRule - top-level thinking params', () => {
+  const bodyWithThinking = {
+    model: 'llama-3.3-70b',
+    messages: [],
+    stream: true,
+    stream_options: { include_usage: true },
+    thinking: { type: 'enabled' },
+    enable_thinking: true,
+    chat_template_kwargs: { thinking: true, enable_thinking: true },
+  }
+
+  test('strips all top-level thinking params for cerebras', () => {
+    const result = applyCompatRule(bodyWithThinking, 'cerebras')
+    expect(result['thinking']).toBeUndefined()
+    expect(result['enable_thinking']).toBeUndefined()
+    expect(result['chat_template_kwargs']).toBeUndefined()
+    expect(result['stream_options']).toBeUndefined()
+  })
+
+  test('strips top-level thinking params for strict-openai and groq', () => {
+    for (const rule of ['strict-openai', 'groq'] as const) {
+      const result = applyCompatRule(bodyWithThinking, rule)
+      expect(result['thinking']).toBeUndefined()
+      expect(result['enable_thinking']).toBeUndefined()
+      expect(result['chat_template_kwargs']).toBeUndefined()
+    }
+  })
+
+  test('preserves top-level thinking params for deepseek', () => {
+    const result = applyCompatRule(bodyWithThinking, 'deepseek')
+    expect(result['thinking']).toEqual({ type: 'enabled' })
+    expect(result['enable_thinking']).toBe(true)
+    expect(result['chat_template_kwargs']).toEqual({
+      thinking: true,
+      enable_thinking: true,
+    })
+  })
+
+  test('preserves top-level thinking params for permissive', () => {
+    const result = applyCompatRule(bodyWithThinking, 'permissive')
+    expect(result['thinking']).toEqual({ type: 'enabled' })
+    expect(result['enable_thinking']).toBe(true)
+  })
+
+  test('does not mutate the input body', () => {
+    applyCompatRule(bodyWithThinking, 'cerebras')
+    expect(bodyWithThinking['thinking']).toEqual({ type: 'enabled' })
+    expect(bodyWithThinking['enable_thinking']).toBe(true)
+    expect(bodyWithThinking['chat_template_kwargs']).toEqual({
+      thinking: true,
+      enable_thinking: true,
+    })
+  })
+})
+
 describe('getDeepSeekReasoningMode', () => {
   test('thinking-only: has reasoning_content, no tool_calls', () => {
     const msg = { reasoning_content: 'thoughts', content: 'answer' }
