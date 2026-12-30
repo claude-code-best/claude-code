@@ -5,7 +5,7 @@ import { type Command, getCommandName, isCommandEnabled } from '../commands.js'
 import { selectableUserMessagesFilter } from '../components/MessageSelector.js'
 import type { SpinnerMode } from '../components/Spinner/types.js'
 import type { QuerySource } from '../constants/querySource.js'
-import { expandPastedTextRefs, parseReferences } from '../history.js'
+import { expandWithPasteRanges, parseReferences } from '../history.js'
 import type { CanUseToolFn } from '../hooks/useCanUseTool.js'
 import type { IDESelection } from '../hooks/useIdeSelection.js'
 import type { AppState } from '../state/AppState.js'
@@ -33,6 +33,7 @@ import {
   claimConsumableQueuedAutonomyCommands,
   finalizeAutonomyCommandsForTurn,
 } from './autonomyQueueLifecycle.js'
+import { slicePastes } from './pasteRanges.js'
 import type { ProcessUserInputContext } from './processUserInput/processUserInput.js'
 import { processUserInput } from './processUserInput/processUserInput.js'
 import type { QueryGuard } from './QueryGuard.js'
@@ -223,7 +224,11 @@ export async function handlePromptSubmit(
   // Parse references and replace with actual content early, before queueing
   // or immediate-command dispatch, so queued commands and immediate commands
   // both receive the expanded text from when it was submitted.
-  const finalInput = expandPastedTextRefs(input, pastedContents)
+  const { text: finalInput, ranges } = expandWithPasteRanges(
+    input,
+    pastedContents,
+  )
+  const pasteRanges = mode === 'prompt' && ranges.length ? ranges : undefined
   const pastedTextRefs = parseReferences(input).filter(
     r => pastedContents[r.id]?.type === 'text',
   )
@@ -236,7 +241,7 @@ export async function handlePromptSubmit(
 
   // Handle local-jsx immediate commands (e.g., /config, /doctor)
   // Skip for remote bridge messages — slash commands from CCR clients are plain text
-  if (!skipSlashCommands && finalInput.trim().startsWith('/')) {
+  if (mode !== 'bash' && !skipSlashCommands && finalInput.trim().startsWith('/')) {
     const trimmedInput = finalInput.trim()
     const spaceIndex = trimmedInput.indexOf(' ')
     const commandName =
@@ -304,7 +309,16 @@ export async function handlePromptSubmit(
       }
 
       const impl = await immediateCommand.load()
-      const jsx = await impl.call(onDone, context, commandArgs)
+      const jsx = await impl.call(
+        onDone,
+        pasteRanges
+          ? {
+              ...context,
+              promptPaste: { input: finalInput, ranges: pasteRanges },
+            }
+          : context,
+        commandArgs,
+      )
 
       // Skip if onDone already fired — prevents stuck isLocalJSXCommand
       // (see processSlashCommand.tsx local-jsx case for full mechanism).
@@ -343,8 +357,16 @@ export async function handlePromptSubmit(
 
     // Enqueue with string value + raw pastedContents. Images will be resized
     // at execution time when processUserInput runs (not baked in here).
+    const value = finalInput.trim()
     enqueue({
-      value: finalInput.trim(),
+      value,
+      pasteRanges: pasteRanges
+        ? slicePastes(
+            pasteRanges,
+            finalInput.length - finalInput.trimStart().length,
+            value.length,
+          )
+        : undefined,
       preExpansionValue: input.trim(),
       mode,
       pastedContents: hasImages ? pastedContents : undefined,
@@ -369,6 +391,7 @@ export async function handlePromptSubmit(
   // resized via processUserInput regardless of how the command arrives.
   const cmd: QueuedCommand = {
     value: finalInput,
+    pasteRanges,
     preExpansionValue: input,
     mode,
     pastedContents: hasImages ? pastedContents : undefined,
@@ -505,7 +528,13 @@ async function executeUserInput(params: ExecuteUserInputParams): Promise<void> {
             preExpansionInput: cmd.preExpansionValue,
             mode: cmd.mode,
             setToolJSX,
-            context: makeContext(),
+            context:
+              cmd.pasteRanges?.length && typeof cmd.value === 'string'
+                ? {
+                    ...makeContext(),
+                    promptPaste: { input: cmd.value, ranges: cmd.pasteRanges },
+                  }
+                : makeContext(),
             pastedContents: isFirst ? cmd.pastedContents : undefined,
             messages,
             setUserInputOnProcessing: isFirst

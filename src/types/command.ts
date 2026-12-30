@@ -6,6 +6,7 @@ import type { ScopedMcpServerConfig } from '../services/mcp/types.js'
 import type { ToolUseContext } from '../Tool.js'
 import type { EffortValue } from '../utils/effort.js'
 import type { IDEExtensionInstallationStatus, IdeType } from '../utils/ide.js'
+import type { PasteRanges } from '../utils/pasteRanges.js'
 import type { SettingSource } from '../utils/settings/constants.js'
 import type { HooksSettings } from '../utils/settings/types.js'
 import type { ThemeName } from '../utils/theme.js'
@@ -53,6 +54,7 @@ export type PromptCommand = {
   getPromptForCommand(
     args: string,
     context: ToolUseContext,
+    pasteRanges?: PasteRanges,
   ): Promise<ContentBlockParam[]>
 }
 
@@ -78,6 +80,10 @@ type LocalCommand = {
 }
 
 export type LocalJSXCommandContext = ToolUseContext & {
+  promptPaste?: {
+    input: string
+    ranges: PasteRanges
+  }
   canUseTool?: CanUseToolFn
   setMessages: (updater: (prev: Message[]) => Message[]) => void
   options: {

@@ -5,6 +5,7 @@ import { logForDebugging } from './debug.js'
 import { errorMessage, MalformedCommandError, ShellError } from './errors.js'
 import type { FrontmatterShell } from './frontmatterParser.js'
 import { createAssistantMessage } from './messages.js'
+import { type PasteRanges, renderPastes, renderShellEdits } from './pasteRanges.js'
 import { hasPermissionsToUseTool } from './permissions/permissions.js'
 import { processToolResultBlock } from './toolResultStorage.js'
 
@@ -71,9 +72,8 @@ export async function executeShellCommandsInPrompt(
   context: ToolUseContext,
   slashCommandName: string,
   shell?: FrontmatterShell,
+  ranges: PasteRanges = [],
 ): Promise<string> {
-  let result = text
-
   // Resolve the tool once. `shell === undefined` and `shell === 'bash'` both
   // hit BashTool. PowerShell only when the runtime gate allows — a skill
   // author's frontmatter choice doesn't override the user's opt-in/out.
@@ -89,8 +89,13 @@ export async function executeShellCommandsInPrompt(
   const blockMatches = text.matchAll(BLOCK_PATTERN)
   const inlineMatches = text.includes('!`') ? text.matchAll(INLINE_PATTERN) : []
 
-  await Promise.all(
-    [...blockMatches, ...inlineMatches].map(async match => {
+  const matches = [...blockMatches, ...inlineMatches].sort(
+    (a, b) => a.index - b.index,
+  )
+  if (!matches.length) return renderPastes(text, ranges)
+
+  const edits = await Promise.all(
+    matches.map(async match => {
       const command = match[1]?.trim()
       if (command) {
         try {
@@ -124,11 +129,11 @@ export async function executeShellCommandsInPrompt(
             typeof toolResultBlock.content === 'string'
               ? toolResultBlock.content
               : formatBashOutput(data.stdout, data.stderr)
-          // Function replacer — String.replace interprets $$, $&, $`, $' in
-          // the replacement string even with a string search pattern. Shell
-          // output (especially PowerShell: $env:PATH, $$, $PSVersionTable)
-          // is arbitrary user data; a bare string arg would corrupt it.
-          result = result.replace(match[0], () => output)
+          return {
+            start: match.index,
+            end: match.index + match[0].length,
+            output,
+          }
         } catch (e) {
           if (e instanceof MalformedCommandError) {
             throw e
@@ -139,7 +144,7 @@ export async function executeShellCommandsInPrompt(
     }),
   )
 
-  return result
+  return renderShellEdits(text, ranges, edits)
 }
 
 function formatBashOutput(

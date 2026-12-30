@@ -2,8 +2,7 @@ import type { ContentBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
 import { constants as fsConstants } from 'fs'
 import { mkdir, open } from 'fs/promises'
 import { dirname, isAbsolute, join, normalize, sep as pathSep } from 'path'
-import type { ToolUseContext } from '../Tool.js'
-import type { Command } from '../types/command.js'
+import type { Command, PromptCommand } from '../types/command.js'
 import { logForDebugging } from '../utils/debug.js'
 import { getBundledSkillsRoot } from '../utils/permissions/filesystem.js'
 import type { HooksSettings } from '../utils/settings/types.js'
@@ -34,10 +33,7 @@ export type BundledSkillDefinition = {
    * same contract as disk-based skills.
    */
   files?: Record<string, string>
-  getPromptForCommand: (
-    args: string,
-    context: ToolUseContext,
-  ) => Promise<ContentBlockParam[]>
+  getPromptForCommand: PromptCommand['getPromptForCommand']
 }
 
 // Internal registry for bundled skills
@@ -63,10 +59,10 @@ export function registerBundledSkill(definition: BundledSkillDefinition): void {
     // the same extraction instead of racing into separate writes.
     let extractionPromise: Promise<string | null> | undefined
     const inner = definition.getPromptForCommand
-    getPromptForCommand = async (args, ctx) => {
+    getPromptForCommand = async (...args) => {
       extractionPromise ??= extractBundledSkillFiles(definition.name, files)
       const extractedDir = await extractionPromise
-      const blocks = await inner(args, ctx)
+      const blocks = await inner(...args)
       if (extractedDir === null) return blocks
       return prependBaseDir(blocks, extractedDir)
     }

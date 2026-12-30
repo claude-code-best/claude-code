@@ -83,6 +83,7 @@ import {
 } from './attachments.js'
 import { quote } from './bash/shellQuote.js'
 import { formatNumber, formatTokens } from './format.js'
+import { renderPastes, renderUserPastes } from './pasteRanges.js'
 import { getPewterLedgerVariant } from './planModeV2.js'
 import { jsonStringify } from './slowOperations.js'
 
@@ -2407,12 +2408,13 @@ export function normalizeMessagesForAPI(
           // tool_result content, as these are only valid with the tool search beta.
           // When tool search IS enabled, strip only tool_reference blocks for
           // tools that no longer exist (e.g., MCP server was disconnected).
-          let normalizedMessage = message
+          const apiMessage = renderUserPastes(message)
+          let normalizedMessage = apiMessage
           if (!isSearchExtraToolsEnabledOptimistic()) {
-            normalizedMessage = stripToolReferenceBlocksFromUserMessage(message)
+            normalizedMessage = stripToolReferenceBlocksFromUserMessage(apiMessage)
           } else {
             normalizedMessage = stripUnavailableToolReferencesFromUserMessage(
-              message,
+              apiMessage,
               availableToolNames,
             )
           }
@@ -4200,7 +4202,10 @@ Read the team config to discover your teammates' names. Check the task list peri
         const content: ContentBlockParam[] = [
           {
             type: 'text',
-            text: wrapCommandText(textContent, origin),
+            text: wrapCommandText(
+              renderPastes(textContent, attachment.pasteRanges),
+              origin,
+            ),
           },
           ...imageBlocks,
         ]
@@ -4218,7 +4223,10 @@ Read the team config to discover your teammates' names. Check the task list peri
       // String prompt
       return wrapMessagesInSystemReminder([
         createUserMessage({
-          content: wrapCommandText(String(attachment.prompt), origin),
+          content: wrapCommandText(
+            renderPastes(String(attachment.prompt), attachment.pasteRanges),
+            origin,
+          ),
           ...metaProp,
           origin,
           uuid: attachment.source_uuid,

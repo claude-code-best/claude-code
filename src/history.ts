@@ -13,6 +13,8 @@ import {
   retrievePastedText,
   storePastedText,
 } from './utils/pasteStore.js'
+import { pasteId, type PasteRanges, renderPastes } from './utils/pasteRanges.js'
+import { parseReferences } from './utils/pasteReferences.js'
 import { sleep } from './utils/sleep.js'
 import { jsonParse, jsonStringify } from './utils/slowOperations.js'
 
@@ -41,62 +43,49 @@ type StoredPastedContent = {
  * user-friendly than other ID options.
  */
 
-// Note: The original text paste implementation would consider input like
-// "line1\nline2\nline3" to have +2 lines, not 3 lines. We preserve that
-// behavior here.
-export function getPastedTextRefNumLines(text: string): number {
-  return (text.match(/\r\n|\r|\n/g) || []).length
-}
+export {
+  formatImageRef,
+  formatPastedTextRef,
+  getPastedTextRefNumLines,
+  parseReferences,
+} from './utils/pasteReferences.js'
 
-export function formatPastedTextRef(id: number, numLines: number): string {
-  if (numLines === 0) {
-    return `[Pasted text #${id}]`
-  }
-  return `[Pasted text #${id} +${numLines} lines]`
-}
+export { wrapPastedContent } from './utils/pasteRanges.js'
 
-export function formatImageRef(id: number): string {
-  return `[Image #${id}]`
-}
-
-export function parseReferences(
+/** Expand once and record only real pastes, never auto-truncated input. */
+export function expandWithPasteRanges(
   input: string,
-): Array<{ id: number; match: string; index: number }> {
-  const referencePattern =
-    /\[(Pasted text|Image|\.\.\.Truncated text) #(\d+)(?: \+\d+ lines)?(\.)*\]/g
-  const matches = [...input.matchAll(referencePattern)]
-  return matches
-    .map(match => ({
-      id: parseInt(match[2] || '0', 10),
-      match: match[0],
-      index: match.index,
-    }))
-    .filter(match => match.id > 0)
+  pastedContents: Record<number, PastedContent>,
+): { text: string; ranges: PasteRanges } {
+  const ranges: PasteRanges = []
+  let text = ''
+  let cursor = 0
+  for (const ref of parseReferences(input)) {
+    const content = pastedContents[ref.id]
+    if (content?.type !== 'text' || ref.match.startsWith('[Image #')) continue
+    text += input.slice(cursor, ref.index)
+    const start = text.length
+    text += content.content
+    if (ref.match.startsWith('[Pasted text #') && text.length > start) {
+      ranges.push({
+        start,
+        end: text.length,
+        id: pasteId(content.content),
+        path: content.sourcePath,
+      })
+    }
+    cursor = ref.index + ref.match.length
+  }
+  return { text: text + input.slice(cursor), ranges }
 }
 
-/**
- * Replace [Pasted text #N] placeholders in input with their actual content.
- * Image refs are left alone — they become content blocks, not inlined text.
- */
 export function expandPastedTextRefs(
   input: string,
   pastedContents: Record<number, PastedContent>,
+  wrapForModel = false,
 ): string {
-  const refs = parseReferences(input)
-  let expanded = input
-  // Splice at the original match offsets so placeholder-like strings inside
-  // pasted content are never confused for real refs. Reverse order keeps
-  // earlier offsets valid after later replacements.
-  for (let i = refs.length - 1; i >= 0; i--) {
-    const ref = refs[i]!
-    const content = pastedContents[ref.id]
-    if (content?.type !== 'text') continue
-    expanded =
-      expanded.slice(0, ref.index) +
-      content.content +
-      expanded.slice(ref.index + ref.match.length)
-  }
-  return expanded
+  const { text, ranges } = expandWithPasteRanges(input, pastedContents)
+  return wrapForModel ? renderPastes(text, ranges) : text
 }
 
 function deserializeLogEntry(line: string): LogEntry {

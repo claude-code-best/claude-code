@@ -307,6 +307,7 @@ export type QueuedCommand = {
    * unset (bridge/UDS/MCP sources have no paste expansion).
    */
   preExpansionValue?: string
+  pasteRanges?: import('../utils/pasteRanges.js').PasteRanges
   /**
    * When true, the input is treated as plain text even if it starts with `/`.
    * Used for remotely-received messages (e.g. bridge/CCR) that should not

@@ -152,7 +152,8 @@ import { useCostSummary } from '../costHook.js';
 import { useFpsMetrics } from '../context/fpsMetrics.js';
 import { useAfterFirstRender } from '../hooks/useAfterFirstRender.js';
 import { useDeferredHookMessages } from '../hooks/useDeferredHookMessages.js';
-import { addToHistory, removeLastFromHistory, expandPastedTextRefs, parseReferences } from '../history.js';
+import { createPasteRestorer } from '../utils/pasteReferences.js';
+import { addToHistory, removeLastFromHistory, expandWithPasteRanges, parseReferences } from '../history.js';
 import { prependModeCharacterToInput } from '../components/PromptInput/inputModes.js';
 import { prependToShellHistoryCache } from '../utils/suggestions/shellHistoryCompletion.js';
 import { useApiKeyVerification } from '../hooks/useApiKeyVerification.js';
@@ -2643,22 +2644,20 @@ export function REPL({
 
   // Function to handle queued command when canceling a permission request
   const handleQueuedCommandOnCancel = useCallback(() => {
-    const result = popAllEditable(inputValue, 0);
+    const result = popAllEditable(inputValue, 0, pastedContents);
     if (!result) return;
     setInputValue(result.text);
     setInputMode('prompt');
 
-    // Restore images from queued commands to pastedContents
-    if (result.images.length > 0) {
+    const pastes = [...result.images, ...result.textPastes];
+    if (pastes.length) {
       setPastedContents(prev => {
-        const newContents = { ...prev };
-        for (const image of result.images) {
-          newContents[image.id] = image;
-        }
-        return newContents;
+        const next = { ...prev };
+        for (const paste of pastes) next[paste.id] = paste;
+        return next;
       });
     }
-  }, [setInputValue, setInputMode, inputValue, setPastedContents]);
+  }, [setInputValue, setInputMode, inputValue, pastedContents, setPastedContents]);
 
   // CancelRequestHandler props - rendered inside KeybindingSetup
   const cancelRequestProps = {
@@ -4011,11 +4010,12 @@ export function REPL({
       // Handle immediate commands - these bypass the queue and execute right away
       // even while Claude is processing. Commands opt-in via `immediate: true`.
       // Commands triggered via keybindings are always treated as immediate.
-      if (!speculationAccept && input.trim().startsWith('/')) {
+      if (!speculationAccept && inputMode !== 'bash' && input.trim().startsWith('/')) {
         // Expand [Pasted text #N] refs so immediate commands (e.g. /btw) receive
         // the pasted content, not the placeholder. The non-immediate path gets
         // this expansion later in handlePromptSubmit.
-        const trimmedInput = expandPastedTextRefs(input, pastedContents).trim();
+        const { text, ranges } = expandWithPasteRanges(input, pastedContents);
+        const trimmedInput = text.trim();
         const spaceIndex = trimmedInput.indexOf(' ');
         const commandName = spaceIndex === -1 ? trimmedInput.slice(1) : trimmedInput.slice(1, spaceIndex);
         const commandArgs = spaceIndex === -1 ? '' : trimmedInput.slice(spaceIndex + 1).trim();
@@ -4132,7 +4132,11 @@ export function REPL({
             const context = getToolUseContext(messagesRef.current, [], createAbortController(), mainLoopModel);
 
             const mod = await matchingCommand.load();
-            const jsx = await mod.call(onDone, context, commandArgs);
+            const jsx = await mod.call(
+              onDone,
+              ranges.length ? { ...context, promptPaste: { input: text, ranges } } : context,
+              commandArgs,
+            );
 
             // Skip if onDone already fired — prevents stuck isLocalJSXCommand
             // (see processSlashCommand.tsx local-jsx case for full mechanism).
@@ -4624,40 +4628,48 @@ export function REPL({
     [setMessages, setAppState],
   );
 
-  // Synchronous rewind + input population. Used directly by auto-restore on
-  // interrupt (so React batches with the abort's setMessages → single render,
-  // no flicker). MessageSelector wraps this in setImmediate via handleRestoreMessage.
+  const restorePrompt = useCallback((message: UserMessage) => {
+    const content = message.message.content;
+    const pastes: Record<number, PastedContent> = {};
+    if (Array.isArray(content)) {
+      const images: ImageBlockParam[] = content.filter(block => block.type === 'image');
+      images.forEach((block, index) => {
+        if (block.source.type !== 'base64') return;
+        const id = message.imagePasteIds?.[index] ?? index + 1;
+        pastes[id] = { id, type: 'image', content: block.source.data, mediaType: block.source.media_type };
+      });
+    }
+
+    // Rebuild references before textForResubmit strips tags or trims text.
+    const raw =
+      typeof content === 'string'
+        ? content
+        : content?.[0]?.type === 'text'
+          ? content[0].text
+          : undefined;
+    let editable = message;
+    if (raw && message.pasteRanges?.length) {
+      const { restore, textPastes } = createPasteRestorer([raw], Object.keys(pastes).map(Number));
+      const text = restore(raw, message.pasteRanges);
+      const rest = Array.isArray(content) ? getContentText(content.slice(1) as ContentBlockParam[]) : null;
+      editable = { ...message, message: { ...message.message, content: rest ? `${text}\n${rest}` : text } };
+      for (const paste of textPastes) pastes[paste.id] = paste;
+    }
+    const input = textForResubmit(editable);
+    if (input) {
+      setInputValue(input.text);
+      setInputMode(input.mode);
+      setPastedContents(pastes);
+    }
+  }, [setInputValue]);
+
+  // Synchronous rewind + input population for interrupt recovery and the message selector.
   const restoreMessageSync = useCallback(
     (message: UserMessage) => {
       rewindConversationTo(message);
-
-      const r = textForResubmit(message);
-      if (r) {
-        setInputValue(r.text);
-        setInputMode(r.mode);
-      }
-
-      // Restore pasted images
-      if (Array.isArray(message.message.content) && message.message.content.some(block => block.type === 'image')) {
-        const imageBlocks: Array<ImageBlockParam> = message.message.content.filter(block => block.type === 'image');
-        if (imageBlocks.length > 0) {
-          const newPastedContents: Record<number, PastedContent> = {};
-          imageBlocks.forEach((block, index) => {
-            if (block.source.type === 'base64') {
-              const id = (message.imagePasteIds as number[] | undefined)?.[index] ?? index + 1;
-              newPastedContents[id] = {
-                id,
-                type: 'image',
-                content: block.source.data,
-                mediaType: block.source.media_type,
-              };
-            }
-          });
-          setPastedContents(newPastedContents);
-        }
-      }
+      restorePrompt(message);
     },
-    [rewindConversationTo, setInputValue],
+    [rewindConversationTo, restorePrompt],
   );
   restoreMessageSyncRef.current = restoreMessageSync;
 
@@ -6643,11 +6655,7 @@ export function REPL({
                       runPostCompactCleanup(context.options.querySource);
 
                       if (direction === 'from') {
-                        const r = textForResubmit(message);
-                        if (r) {
-                          setInputValue(r.text);
-                          setInputMode(r.mode);
-                        }
+                        restorePrompt(message);
                       }
 
                       // Show notification with ctrl+o hint

@@ -1,4 +1,7 @@
-import { getPastedTextRefNumLines } from 'src/history.js'
+import {
+  getPastedTextRefNumLines,
+  parseReferences,
+} from 'src/utils/pasteReferences.js'
 import type { PastedContent } from 'src/utils/config.js'
 
 const TRUNCATION_THRESHOLD = 10000 // Characters before we truncate
@@ -62,29 +65,40 @@ export function maybeTruncateInput(
   input: string,
   pastedContents: Record<number, PastedContent>,
 ): { newInput: string; newPastedContents: Record<number, PastedContent> } {
-  // Get the next available ID for the truncated content
-  const existingIds = Object.keys(pastedContents).map(Number)
-  const nextPasteId = existingIds.length > 0 ? Math.max(...existingIds) + 1 : 1
-
-  // Apply truncation
-  const { truncatedText, placeholderContent } = maybeTruncateMessageForInput(
-    input,
-    nextPasteId,
-  )
-
-  if (!placeholderContent) {
+  if (input.length <= TRUNCATION_THRESHOLD) {
     return { newInput: input, newPastedContents: pastedContents }
   }
 
-  return {
-    newInput: truncatedText,
-    newPastedContents: {
-      ...pastedContents,
-      [nextPasteId]: {
-        id: nextPasteId,
-        type: 'text',
-        content: placeholderContent,
-      },
-    },
+  // Keep references visible to the editor and to single-pass expansion.
+  // Never scan the contents of a real paste for nested references.
+  const refs = parseReferences(input)
+  const reserved = new Set(refs.map(ref => ref.id))
+  const newPastedContents = { ...pastedContents }
+  let nextId = 1
+  for (const paste of Object.values(pastedContents)) {
+    nextId = Math.max(nextId, paste.id + 1)
   }
+
+  const preview = Math.floor(PREVIEW_LENGTH / 2)
+  function shorten(start: number, end: number): string {
+    const left = Math.max(start, preview)
+    const right = Math.min(end, input.length - preview)
+    if (right <= left) return input.slice(start, end)
+    while (reserved.has(nextId)) nextId++
+    const content = input.slice(left, right)
+    const ref = formatTruncatedTextRef(nextId, getPastedTextRefNumLines(content))
+    if (content.length <= ref.length) return input.slice(start, end)
+    newPastedContents[nextId] = { id: nextId, type: 'text', content }
+    nextId++
+    return input.slice(start, left) + ref + input.slice(right, end)
+  }
+
+  let cursor = 0
+  let newInput = ''
+  for (const ref of refs) {
+    newInput += shorten(cursor, ref.index) + ref.match
+    cursor = ref.index + ref.match.length
+  }
+  newInput += shorten(cursor, input.length)
+  return { newInput, newPastedContents }
 }

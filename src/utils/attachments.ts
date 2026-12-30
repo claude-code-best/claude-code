@@ -569,6 +569,7 @@ export type Attachment =
     }
   | {
       type: 'queued_command'
+      pasteRanges?: QueuedCommand['pasteRanges']
       prompt: string | Array<ContentBlockParam>
       source_uuid?: UUID
       imagePasteIds?: number[]
@@ -1125,6 +1126,7 @@ export async function getQueuedCommandAttachments(
       }
       return {
         type: 'queued_command' as const,
+        pasteRanges: _.pasteRanges,
         prompt,
         source_uuid: _.uuid,
         imagePasteIds: getImagePasteIds(_.pastedContents),

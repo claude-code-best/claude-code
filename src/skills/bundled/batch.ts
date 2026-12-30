@@ -4,6 +4,7 @@ import { ENTER_PLAN_MODE_TOOL_NAME } from '@claude-code-best/builtin-tools/tools
 import { EXIT_PLAN_MODE_TOOL_NAME } from '@claude-code-best/builtin-tools/tools/ExitPlanModeTool/constants.js'
 import { SKILL_TOOL_NAME } from '@claude-code-best/builtin-tools/tools/SkillTool/constants.js'
 import { getIsGit } from '../../utils/git.js'
+import { renderPastes, slicePastes } from '../../utils/pasteRanges.js'
 import { registerBundledSkill } from '../bundledSkills.js'
 
 const MIN_AGENTS = 5
@@ -107,7 +108,7 @@ export function registerBatchSkill(): void {
     argumentHint: '<instruction>',
     userInvocable: true,
     disableModelInvocation: true,
-    async getPromptForCommand(args) {
+    async getPromptForCommand(args, _context, ranges) {
       const instruction = args.trim()
       if (!instruction) {
         return [{ type: 'text', text: MISSING_INSTRUCTION_MESSAGE }]
@@ -118,7 +119,10 @@ export function registerBatchSkill(): void {
         return [{ type: 'text', text: NOT_A_GIT_REPO_MESSAGE }]
       }
 
-      return [{ type: 'text', text: buildPrompt(instruction) }]
+      const offset = args.length - args.trimStart().length
+      const pastes = slicePastes(ranges ?? [], offset, instruction.length)
+      const text = buildPrompt(renderPastes(instruction, pastes))
+      return [{ type: 'text', text }]
     },
   })
 }

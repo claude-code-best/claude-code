@@ -21,7 +21,7 @@ import { roughTokenCountEstimation } from '../services/tokenEstimation.js'
 import type { Command, PromptCommand } from '../types/command.js'
 import {
   parseArgumentNames,
-  substituteArguments,
+  substitutePromptArguments,
 } from '../utils/argumentSubstitution.js'
 import { logForDebugging } from '../utils/debug.js'
 import {
@@ -55,6 +55,7 @@ import {
   parseSlashCommandToolsFromFrontmatter,
 } from '../utils/markdownConfigLoader.js'
 import { parseUserSpecifiedModel } from '../utils/model/model.js'
+import { expandPromptVariables, renderPastes } from '../utils/pasteRanges.js'
 import { executeShellCommandsInPrompt } from '../utils/promptShellExecution.js'
 import type { SettingSource } from '../utils/settings/constants.js'
 import { isSettingSourceEnabled } from '../utils/settings/constants.js'
@@ -341,61 +342,49 @@ export function createSkillCommand({
     loadedFrom,
     hooks,
     skillRoot: baseDir,
-    async getPromptForCommand(args, toolUseContext) {
-      let finalContent = baseDir
+    async getPromptForCommand(args, toolUseContext, ranges) {
+      const template = baseDir
         ? `Base directory for this skill: ${baseDir}\n\n${markdownContent}`
         : markdownContent
 
-      finalContent = substituteArguments(
-        finalContent,
+      const prompt = substitutePromptArguments(
+        template,
         args,
-        true,
         argumentNames,
+        ranges,
       )
-
-      // Replace ${CLAUDE_SKILL_DIR} with the skill's own directory so bash
-      // injection (!`...`) can reference bundled scripts. Normalize backslashes
-      // to forward slashes on Windows so shell commands don't treat them as escapes.
-      if (baseDir) {
-        const skillDir =
-          process.platform === 'win32' ? baseDir.replace(/\\/g, '/') : baseDir
-        finalContent = finalContent.replace(/\$\{CLAUDE_SKILL_DIR\}/g, skillDir)
-      }
-
-      // Replace ${CLAUDE_SESSION_ID} with the current session ID
-      finalContent = finalContent.replace(
-        /\$\{CLAUDE_SESSION_ID\}/g,
-        getSessionId(),
-      )
+      const expanded = expandPromptVariables(prompt, getSessionId(), baseDir)
 
       // Security: MCP skills are remote and untrusted — never execute inline
       // shell commands (!`…` / ```! … ```) from their markdown body.
       // ${CLAUDE_SKILL_DIR} is meaningless for MCP skills anyway.
-      if (loadedFrom !== 'mcp') {
-        finalContent = await executeShellCommandsInPrompt(
-          finalContent,
-          {
-            ...toolUseContext,
-            getAppState() {
-              const appState = toolUseContext.getAppState()
-              return {
-                ...appState,
-                toolPermissionContext: {
-                  ...appState.toolPermissionContext,
-                  alwaysAllowRules: {
-                    ...appState.toolPermissionContext.alwaysAllowRules,
-                    command: allowedTools,
-                  },
-                },
-              }
-            },
-          },
-          `/${skillName}`,
-          shell,
-        )
+      if (loadedFrom === 'mcp') {
+        const text = renderPastes(expanded.text, expanded.ranges)
+        return [{ type: 'text', text }]
       }
-
-      return [{ type: 'text', text: finalContent }]
+      const text = await executeShellCommandsInPrompt(
+        expanded.text,
+        {
+          ...toolUseContext,
+          getAppState() {
+            const appState = toolUseContext.getAppState()
+            return {
+              ...appState,
+              toolPermissionContext: {
+                ...appState.toolPermissionContext,
+                alwaysAllowRules: {
+                  ...appState.toolPermissionContext.alwaysAllowRules,
+                  command: allowedTools,
+                },
+              },
+            }
+          },
+        },
+        `/${skillName}`,
+        shell,
+        expanded.ranges,
+      )
+      return [{ type: 'text', text }]
     },
   } satisfies Command
 }

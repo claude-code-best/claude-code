@@ -16,6 +16,7 @@ import type {
 import type { PastedContent } from './config.js'
 import { extractTextContent } from './messages.js'
 import { objectGroupBy } from './objectGroupBy.js'
+import { createPasteRestorer } from './pasteReferences.js'
 import { recordQueueOperation } from './sessionStorage.js'
 import { createSignal } from './signal.js'
 
@@ -418,18 +419,20 @@ export type PopAllEditableResult = {
   text: string
   cursorOffset: number
   images: PastedContent[]
+  textPastes: PastedContent[]
 }
 
 /**
  * Pop all editable commands and combine them with current input for editing.
  * Notification modes (task-notification) are left in the queue
  * to be auto-processed later.
- * Returns object with combined text, cursor offset, and images to restore.
+ * Returns object with combined text, cursor offset, and pastes to restore.
  * Returns undefined if no editable commands in queue.
  */
 export function popAllEditable(
   currentInput: string,
   currentCursorOffset: number,
+  currentPastes: Record<number, PastedContent> = {},
 ): PopAllEditableResult | undefined {
   if (commandQueue.length === 0) {
     return undefined
@@ -443,13 +446,6 @@ export function popAllEditable(
   if (editable.length === 0) {
     return undefined
   }
-
-  // Extract text from queued commands (handles both strings and ContentBlockParam[])
-  const queuedTexts = editable.map(cmd => extractTextFromValue(cmd.value))
-  const newInput = [...queuedTexts, currentInput].filter(Boolean).join('\n')
-
-  // Calculate cursor offset: length of joined queued commands + 1 + current cursor offset
-  const cursorOffset = queuedTexts.join('\n').length + 1 + currentCursorOffset
 
   // Extract images from queued commands
   const images: PastedContent[] = []
@@ -470,6 +466,18 @@ export function popAllEditable(
     nextImageId += cmdImages.length
   }
 
+  const texts = editable.map(cmd => extractTextFromValue(cmd.value))
+  const { restore, textPastes } = createPasteRestorer(
+    [currentInput, ...texts],
+    [...Object.keys(currentPastes).map(Number), ...images.map(img => img.id)],
+  )
+  const prefix = texts
+    .map((text, i) => restore(text, editable[i]?.pasteRanges))
+    .filter(Boolean)
+    .join('\n')
+  const newInput = [prefix, currentInput].filter(Boolean).join('\n')
+  const cursorOffset = newInput.length - currentInput.length + currentCursorOffset
+
   for (const command of editable) {
     logOperation(
       'popAll',
@@ -482,7 +490,7 @@ export function popAllEditable(
   commandQueue.push(...nonEditable)
   notifySubscribers()
 
-  return { text: newInput, cursorOffset, images }
+  return { text: newInput, cursorOffset, images, textPastes }
 }
 
 /**
