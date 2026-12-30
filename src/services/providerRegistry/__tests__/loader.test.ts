@@ -1,5 +1,12 @@
 import { describe, test, expect, beforeEach, afterEach, mock } from 'bun:test'
-import { mkdtempSync, writeFileSync, rmSync } from 'fs'
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
 import { logMock } from '../../../../tests/mocks/log.js'
@@ -129,5 +136,83 @@ describe('loadProviders', () => {
     const deepseek = findProvider('deepseek', DEFAULT_PROVIDERS)
     expect(deepseek?.baseUrl).toBe('https://api.deepseek.com/v1')
     expect(deepseek?.compatRule).toBe('deepseek')
+  })
+})
+
+describe('saveProviders', () => {
+  const customProvider = {
+    id: 'my-gateway',
+    kind: 'openai-compat' as const,
+    baseUrl: 'https://gateway.example.com/v1',
+    apiKeyEnv: 'MY_GATEWAY_API_KEY',
+    defaultModel: 'my-model',
+    compatRule: 'permissive' as const,
+  }
+
+  test('creates a missing config directory and persists custom providers', async () => {
+    const nestedDir = join(tmpDir, 'fresh-config-dir')
+    process.env['CLAUDE_CONFIG_DIR'] = nestedDir
+    const { saveProviders, loadProviders, _invalidateProviderCache } =
+      await import('../loader.js')
+    _invalidateProviderCache()
+
+    const merged = saveProviders([customProvider])
+    expect(merged.some(p => p.id === 'my-gateway')).toBe(true)
+
+    const filePath = join(nestedDir, 'providers.json')
+    expect(existsSync(filePath)).toBe(true)
+
+    _invalidateProviderCache()
+    const reloaded = loadProviders().find(p => p.id === 'my-gateway')
+    expect(reloaded).toEqual(customProvider)
+  })
+
+  test('leaves no temporary files behind after saving', async () => {
+    const { saveProviders } = await import('../loader.js')
+    saveProviders([customProvider])
+
+    const leftovers = readdirSync(tmpDir).filter(
+      f => f.startsWith('.providers-') && f.endsWith('.tmp'),
+    )
+    expect(leftovers).toEqual([])
+  })
+
+  test('does not persist unmodified default providers', async () => {
+    const { saveProviders, DEFAULT_PROVIDERS } = await import('../loader.js')
+    saveProviders([])
+
+    const written = JSON.parse(
+      readFileSync(join(tmpDir, 'providers.json'), 'utf-8'),
+    ) as unknown[]
+    expect(written).toEqual([])
+    expect(DEFAULT_PROVIDERS.length).toBeGreaterThan(0)
+  })
+
+  test('persists a default provider override by id', async () => {
+    const { saveProviders, _invalidateProviderCache } = await import(
+      '../loader.js'
+    )
+    const overridden = {
+      id: 'cerebras',
+      kind: 'openai-compat' as const,
+      baseUrl: 'https://proxy.example.com/v1',
+      apiKeyEnv: 'CEREBRAS_API_KEY',
+      defaultModel: 'llama-3.3-70b',
+      compatRule: 'cerebras' as const,
+    }
+    saveProviders([overridden])
+
+    const written = JSON.parse(
+      readFileSync(join(tmpDir, 'providers.json'), 'utf-8'),
+    ) as Array<{ id: string; baseUrl: string }>
+    expect(written).toHaveLength(1)
+    expect(written[0]!.id).toBe('cerebras')
+    expect(written[0]!.baseUrl).toBe('https://proxy.example.com/v1')
+
+    _invalidateProviderCache()
+    const { findProvider } = await import('../loader.js')
+    expect(findProvider('cerebras')?.baseUrl).toBe(
+      'https://proxy.example.com/v1',
+    )
   })
 })
