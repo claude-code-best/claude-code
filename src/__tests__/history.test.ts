@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { maybeTruncateInput } from '../components/PromptInput/inputPaste'
 import {
   getPastedTextRefNumLines,
   formatPastedTextRef,
@@ -10,6 +11,7 @@ import {
 } from '../history'
 import {
   argumentPastes,
+  renderPromptPastes,
   renderQuestion,
   renderUserPastes,
 } from '../utils/pasteRanges'
@@ -346,4 +348,49 @@ describe('editing text pastes', () => {
       '<pasted_content id="abcd">\nsame\n</pasted_content id="abcd"> same',
     )
   })
+})
+
+describe('restored paste references during truncation', () => {
+  test('keeps literal references inside a paste opaque', () => {
+    const left = 'a'.repeat(6000)
+    const right = 'b'.repeat(6000)
+    const body = 'x'.repeat(1050) + '[Pasted text #2]'
+    const { newInput, newPastedContents } = maybeTruncateInput(
+      left + '[Pasted text #1]' + right,
+      { 1: { id: 1, type: 'text', content: body } },
+    )
+    expect(newInput.includes('[Pasted text #1]')).toBe(true)
+    const expanded = expandWithPasteRanges(newInput, newPastedContents)
+    expect(expanded.text).toBe(left + body + right)
+    expect(expanded.ranges).toHaveLength(1)
+    expect(expanded.ranges[0]?.start).toBe(left.length)
+  })
+
+  test('does not split references crossing either preview boundary', () => {
+    const input =
+      'x'.repeat(495) +
+      '[Image #1]' +
+      'z'.repeat(10000) +
+      '[Pasted text #2]' +
+      'y'.repeat(495)
+    const { newInput, newPastedContents } = maybeTruncateInput(input, {
+      2: { id: 2, type: 'text', content: 'hello' },
+    })
+    expect(newInput.startsWith('x'.repeat(495) + '[Image #1]')).toBe(true)
+    expect(expandPastedTextRefs(newInput, newPastedContents)).toBe(
+      input.replace('[Pasted text #2]', 'hello'),
+    )
+  })
+})
+
+test('tags the returned argument without changing the command template', () => {
+  const ranges = [{ start: 5, end: 9, id: 'abcd' }]
+  const tagged = wrapPastedContent('same', undefined, 'abcd')
+  expect(renderPromptPastes('Ask: same same', 'same same', ranges)).toBe(
+    'Ask: same ' + tagged,
+  )
+  expect(renderPromptPastes('Ask: same', 'next same', ranges)).toBe(
+    'Ask: ' + tagged,
+  )
+  expect(renderPromptPastes('Unrelated', 'next same', ranges)).toBe('Unrelated')
 })

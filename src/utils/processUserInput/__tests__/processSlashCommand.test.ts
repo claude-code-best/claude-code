@@ -372,4 +372,34 @@ describe('processSlashCommand', () => {
     ).toBe(true)
     expect(runAgentStartCount).toBe(0)
   })
+
+  for (const fork of [false, true]) {
+    test(`passes raw pasted arguments to ${fork ? 'forked' : 'inline'} commands`, async () => {
+      const token = 'x'.repeat(10_000)
+      const args = `${token} next`
+      const prefix = '/forked '
+      const input = prefix + args
+      const context = createContext()
+      context.promptPaste = {
+        input,
+        ranges: [
+          { start: prefix.length, end: prefix.length + token.length, id: 'abcd' },
+        ],
+      }
+      let received: string | undefined
+      context.options.commands = [
+        {
+          ...forkedCommand,
+          context: fork ? 'fork' : undefined,
+          getPromptForCommand: async (raw: string) => {
+            received = raw
+            return [{ type: 'text', text: raw.split(' ')[0] }]
+          },
+        },
+      ]
+      await processSlashCommand(input, [], [], [], context, mock(() => {}))
+      expect(received).toBe(args)
+      if (fork) await waitForCommandQueueLength(1)
+    })
+  }
 })
