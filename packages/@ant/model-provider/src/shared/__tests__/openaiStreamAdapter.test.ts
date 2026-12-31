@@ -603,6 +603,7 @@ describe('thinking support (reasoning_content)', () => {
         e.type === 'content_block_start' &&
         e.content_block.type === 'thinking',
     )
+    expect(textStop).toBeGreaterThanOrEqual(0)
     expect(textStop).toBeLessThan(thinkingStart)
 
     const textDeltas = events.filter(
